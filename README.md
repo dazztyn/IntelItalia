@@ -15,16 +15,16 @@ Con esos datos, la plataforma busca dar a la directiva y a los docentes **alerta
 
 ## Estado actual
 
-| Área | Implementado | Pendiente |
-|------|--------------|-----------|
-| Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; semilla con datos ficticios | — |
-| Acceso | Login con Google y lista blanca de correos; sesión con cookie httpOnly; roles y permisos editables; administración de usuarios (API) | 7 de los 9 roles; pantallas de administración |
-| Lectura | Cursos, alumnos por curso y ficha del alumno, con alcance por curso y auditoría | Notas, asistencia y alertas en la ficha |
-| Cargas | Carga del DIA con vista previa, resolución de filas dudosas, alias de nombres y confirmación; permiso y extensión por fuente (ver [Cómo funciona la carga del DIA](#cómo-funciona-la-carga-del-dia)) | Letrapps; Mi Aula y SEPA, a la espera del formato real |
-| Alertas | — | Motor de alertas y reglas configurables |
-| Frontend | Inicio de sesión con Google conectado a la API y rutas protegidas | Cursos, ficha, cargas, dashboard y administración |
+| Área | Implementado | Para el MVP (15 de diciembre) | Después del MVP |
+|------|--------------|-------------------------------|-----------------|
+| Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; semilla con datos ficticios | Pasar `VITE_GOOGLE_CLIENT_ID` al build de Docker para la demo | Despliegue en el hosting definitivo (por decidir) |
+| Acceso | Login con Google y lista blanca de correos; sesión con cookie httpOnly; roles `directora` y `docente` con permisos editables y alcance por curso; administración de usuarios (API) | — | Los otros 7 roles |
+| Lectura | Cursos, alumnos por curso y ficha del alumno con los resultados del DIA, con alcance por curso y auditoría | Asistencia, alertas y semáforo en la ficha; resumen de curso (`GET /api/cursos/:id/resumen`) y dashboard (`GET /api/dashboard`) | Notas en la ficha |
+| Cargas | Carga del DIA con vista previa, resolución de filas dudosas, alias de nombres y confirmación; permiso y extensión por fuente (ver [Cómo funciona la carga del DIA](#cómo-funciona-la-carga-del-dia)) | Asistencia mensual de Mi Aula (PDF); Letrapps (PDF) si alcanza el tiempo | Notas y nómina de Mi Aula y SEPA, a la espera de un formato utilizable |
+| Alertas | — | Motor de alertas de asistencia por semestre, `reglasAlerta` y semáforo del alumno | Alertas de rendimiento, de evaluaciones externas, cruzadas y de tendencia; recálculo con BullMQ |
+| Frontend | Login con Google y rutas protegidas; menú según permisos; listado de alumnos por curso; ficha con el DIA; carga del DIA; lectura en voz alta. El dashboard usa datos de ejemplo | Pantalla de usuarios; carga de asistencia; listado con semáforo y % de asistencia; ficha con asistencia y alertas; dashboard con datos reales | Pantallas de roles, reglas de alerta y auditoría; módulo SIMCE |
 
-El diseño completo, lo que falta y las decisiones tomadas están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+El MVP del 15 de diciembre se demuestra con datos ficticios: sin la nómina de Mi Aula todavía no se cargan alumnos reales. El diseño completo, lo que falta y las decisiones tomadas están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ## Stack
 
