@@ -10,6 +10,7 @@ import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { cursosPermitidos, tieneAccesoACurso } from '../usuarios/alcance';
 import { CargaDto, ConfirmarCargaDto } from './dto/carga.dto';
 import { DiaEstrategia } from './estrategias/dia.estrategia';
+import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
 import { ArchivoSubido } from './interfaces/archivo-subido.interface';
 import { EstrategiaCarga } from './estrategias/estrategia-carga.interface';
 import { VistaPrevia } from './interfaces/vista-previa.interface';
@@ -23,9 +24,15 @@ export class CargasService {
   constructor(
     private readonly cargasRepo: CargasRepository,
     private readonly diaEstrategia: DiaEstrategia,
+    private readonly miAulaAsistenciaEstrategia: MiAulaAsistenciaEstrategia,
     private readonly eventos: EventEmitter2,
   ) {
-    this.estrategias.set(this.diaEstrategia.fuente, this.diaEstrategia);
+    for (const estrategia of [
+      this.diaEstrategia,
+      this.miAulaAsistenciaEstrategia,
+    ]) {
+      this.estrategias.set(estrategia.fuente, estrategia);
+    }
   }
 
   previsualizar(

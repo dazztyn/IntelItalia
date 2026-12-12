@@ -1,12 +1,12 @@
 import { Row, Workbook, Worksheet } from 'exceljs';
 import { normalizarTexto } from '../../comun/texto';
-import { NIVELES, type Nivel } from '../../cursos/niveles';
 import { ArchivoDia, FilaDia } from '../interfaces/archivo-dia.interface';
+import { FormatoInvalidoError, leerCurso } from './comun';
+
+export { FormatoInvalidoError };
 
 // Lector del reporte del DIA (.xlsx, un archivo por curso y área). Formato en
 // docs/ARQUITECTURA.md, sección 4.4. Solo lee las columnas que se usan.
-
-export class FormatoInvalidoError extends Error {}
 
 const EJES_LECTURA: Record<string, string> = {
   LOCALIZAR: 'localizar',
@@ -116,18 +116,6 @@ function claveEje(area: ArchivoDia['area'], encabezado: string): string {
     throw new FormatoInvalidoError(`Eje de Lectura desconocido: ${encabezado}`);
   }
   return clave;
-}
-
-/** "3 A", "3°B", "3 Básico A" → nivel 3, letra A. */
-function leerCurso(valor: string): { nivel: Nivel; letra: string | null } {
-  const coincidencia = /^(\d)\D*?([A-Z])?$/.exec(
-    normalizarTexto(valor).replace(/ BASICO/, ''),
-  );
-  const nivel = coincidencia?.[1] as Nivel | undefined;
-  if (!nivel || !NIVELES.includes(nivel)) {
-    throw new FormatoInvalidoError(`Curso no reconocido: "${valor}"`);
-  }
-  return { nivel, letra: coincidencia?.[2] ?? null };
 }
 
 /** El año sale de la fecha de descarga ("23/04/2026 17:09:32"): el DIA no lo trae. */

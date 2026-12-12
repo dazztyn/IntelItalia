@@ -40,7 +40,8 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
   ): Promise<DatosParseados<DatosDia, MetaDia>> {
     const tipo = await this.evaluacionesService.buscarTipoPorCodigo('DIA');
     if (!tipo) throw new Error('Falta el tipo de evaluación DIA');
-    if (!tipo.momentos.includes(dto.momento)) {
+    const momento = dto.momento;
+    if (!momento || !tipo.momentos.includes(momento)) {
       throw new BadRequestException(
         `momento inválido; usar: ${tipo.momentos.join(', ')}`,
       );
@@ -66,11 +67,12 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
         nivel: dia.nivel,
         letra: dia.letra,
         area: dia.area,
+        momento,
         ejes: dia.ejes,
         filas,
         meta: {
           tipoId: tipo._id,
-          momento: dto.momento,
+          momento,
           area: dia.area,
         },
       };

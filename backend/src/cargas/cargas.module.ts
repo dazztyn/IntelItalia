@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AlumnosModule } from '../alumnos/alumnos.module';
+import { AsistenciasModule } from '../asistencias/asistencias.module';
 import { CursosModule } from '../cursos/cursos.module';
 import { EvaluacionesModule } from '../evaluaciones/evaluaciones.module';
 import { CargasController } from './cargas.controller';
@@ -12,6 +13,7 @@ import { MongooseAliasNombresRepository } from './repositorios/mongoose-alias-no
 import { CargasRepository } from './repositorios/cargas.repository';
 import { MongooseCargasRepository } from './repositorios/mongoose-cargas.repository';
 import { DiaEstrategia } from './estrategias/dia.estrategia';
+import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
 
 @Module({
   imports: [
@@ -22,11 +24,13 @@ import { DiaEstrategia } from './estrategias/dia.estrategia';
     CursosModule,
     AlumnosModule,
     EvaluacionesModule,
+    AsistenciasModule,
   ],
   controllers: [CargasController],
   providers: [
     CargasService,
     DiaEstrategia,
+    MiAulaAsistenciaEstrategia,
     { provide: CargasRepository, useClass: MongooseCargasRepository },
     {
       provide: AliasNombresRepository,

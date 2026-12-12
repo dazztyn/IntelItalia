@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
-export const FUENTES_CARGA = ['dia'] as const; // ⏳ miAulaNotas, miAulaAsistencia, letrapps, sepa
+export const FUENTES_CARGA = ['dia', 'miAulaAsistencia'] as const; // ⏳ miAulaNotas, letrapps, sepa
 export type FuenteCarga = (typeof FUENTES_CARGA)[number];
 
 export const ESTADOS_CARGA = [
@@ -48,8 +48,9 @@ export class Carga {
   @Prop({ required: true })
   momento: string;
 
-  @Prop({ required: true })
-  area: string;
+  /** `null` en las fuentes sin área (asistencia). */
+  @Prop({ type: String, default: null })
+  area: string | null;
 
   @Prop({ type: String, required: true, enum: ESTADOS_CARGA })
   estado: EstadoCarga;

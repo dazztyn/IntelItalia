@@ -281,7 +281,7 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   _id: ObjectId,
   alumnoId: ObjectId,
   cursoId: ObjectId,
-  periodo: "2026-03",         // ⏳ mes, semestre o fecha diaria según el formato de Mi Aula
+  periodo: "2026-09",         // mes (AAAA-MM): Mi Aula exporta la asistencia por mes
   diasTrabajados: 20,
   diasPresente: 17,
   porcentaje: 85.0,           // calculado = diasPresente / diasTrabajados * 100
@@ -289,7 +289,9 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
 }
 ```
 
-- ⏳ La granularidad (diaria, mensual o semestral) depende de la exportación de Mi Aula. Si viene por día o por mes, se guarda así y el porcentaje se calcula en una agregación.
+- **Granularidad mensual:** Mi Aula entrega un informe por curso y mes (sección 4.4), así que se guarda un documento por alumno, curso y mes. El porcentaje del semestre se calcula sumando `diasPresente` y `diasTrabajados` de sus meses, nunca promediando porcentajes.
+- **Índice único** `{ alumnoId, cursoId, periodo }`: volver a cargar un mes reemplaza el dato. `porcentaje` lo calcula `AsistenciasService` (un decimal), porque el upsert no ejecuta los `pre('validate')` del esquema.
+- **Implementación (PGT-8):** módulo `backend/src/asistencias/`, sin controlador. Se llena desde la carga `miAulaAsistencia` (sección 6.2.1).
 - La escuela mide la asistencia **por semestre**: la alerta usa el porcentaje del semestre en curso (sección 5.2 a).
 
 ### 3.6 `tiposEvaluacion`
@@ -533,6 +535,25 @@ Muestras anonimizadas que entregó la escuela (octubre 2026). Las muestras **no 
 
 > **Ninguna fuente externa trae el RUT.** Todas identifican al alumno por nombre y n° de lista dentro del curso. Por eso la carga busca a cada alumno por curso y nombre (ver [sección 6.2](#62-reglas-de-la-carga)).
 
+#### Asistencia mensual (Mi Aula)
+
+- **Formato:** PDF "Registro de asistencia" (`RPTInformeAsistenciaMensual`), uno por curso y mes, A4 apaisado. Tiene capa de texto. Una tabla larga sigue en la página 2, que **no** repite el encabezado de columnas.
+- **Encabezado:** título "REGISTRO DE ASISTENCIA - 1° Básico A" (en cada página) y, solo en la página 1, "MES: SEPTIEMBRE DE: 2026".
+- **Tabla, una fila por alumno:**
+
+| Columna | Ejemplo | Uso |
+|---------|---------|-----|
+| N° | 1 | identifica la fila en la vista previa (solo de apoyo) |
+| Nombre Alumno | APELLIDOS NOMBRES, en mayúsculas; los largos ocupan dos líneas | se usa para identificar al alumno; no se guarda |
+| 1 … 30 (31) | una marca por día | **no se lee** (minimización) |
+| Asistencia | 15 | `diasPresente` |
+| Inasistencia | 2 | `diasTrabajados` = Asistencia + Inasistencia |
+
+- **Marcas por día** (deducidas de la muestra, ⏳ confirmar la leyenda con la escuela): `.` presente, `X` ausente, `F` feriado, `/` sin clases o sin matrícula. ⏳ No se sabe cómo vienen los atrasos ni las inasistencias justificadas.
+- **Filas con 0 y 0:** alumnos de la nómina que no tuvieron matrícula ese mes (todas las marcas `/`). Se tratan como "sin resultado", nunca 0%.
+- **Pie:** filas "- ASIST", "- INASIST" y "- MATRIC" con los totales por día. El lector se detiene ahí.
+- **No trae RUT.** ⏳ PK y K: falta una muestra (el lector solo reconoce "N° Básico X").
+
 #### Letrapps (dominio lector)
 
 - **Formato actual:** informe PDF por curso y medición ("Informe por curso · Gráfico de Barras · Dominio Lector"). El PDF tiene una capa de texto, así que se puede leer. ⏳ Consultar si Letrapps permite exportar a `.xlsx`; si lo permite, se prefiere ese formato.
@@ -701,7 +722,7 @@ Una alerta que deja de cumplirse se **cierra automáticamente** y queda en el hi
 
 ### 6.2 Reglas de la carga
 
-- **Un parser por fuente:** Mi Aula notas, Mi Aula asistencia, Letrapps, DIA y SEPA. Letrapps y DIA ya tienen formato conocido (sección 4.4). ⏳ Mi Aula y SEPA siguen pendientes de formato. El SIMCE se ingresa a mano.
+- **Un parser por fuente:** Mi Aula notas, Mi Aula asistencia, Letrapps, DIA y SEPA. La asistencia de Mi Aula, Letrapps y el DIA ya tienen formato conocido (sección 4.4). ⏳ Las notas y la nómina de Mi Aula, y SEPA, siguen pendientes de formato. El SIMCE se ingresa a mano.
 - **Vista previa:** antes de confirmar, el usuario puede validar el archivo y ver cuántas filas se cargarían y qué errores hay, sin guardar nada.
 - **Validación del RUT:** se normaliza (quita puntos, espacios y pasa el DV a mayúscula) y se valida el dígito verificador. Un RUT inválido es error de fila, no de todo el archivo.
 - **Alumnos:** un alumno que no existe se crea desde la carga de Mi Aula, que es la fuente oficial de matrícula y la única que se espera que traiga el RUT (⏳ formato pendiente). Las cargas de evaluaciones externas **no** crean alumnos.
@@ -724,8 +745,9 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 - **`CargasService`** elige la estrategia según `fuente`, registra la carga en `cargas` y la audita.
 - **`estrategias/procesador-carga.base.ts`** (`ProcesadorCargaBase`) tiene el flujo común: resolver el curso, revisar el alcance, identificar a los alumnos (sección 6.2) y aplicar las resoluciones. Trae a los alumnos del curso en una sola consulta y los busca en memoria.
 - **`estrategias/dia.estrategia.ts`** (`DiaEstrategia`) aporta lo propio del DIA: leer el archivo con `parsers/dia.parser.ts` (busca las filas por su texto, "Curso", "Fecha de descarga", "Nombre del Estudiante", y no por número fijo), armar los datos de la vista previa y guardar en `resultadosEvaluacion`.
-- Cada estrategia decide dónde guarda (`guardarFilas`), así que la asistencia de Mi Aula podrá guardar en `asistencias` con el mismo flujo. La nómina no: identifica por RUT y crea alumnos.
-- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
+- **`estrategias/mi-aula-asistencia.estrategia.ts`** (`MiAulaAsistenciaEstrategia`, PGT-8): lee el PDF con `parsers/asistencia.parser.ts` (`pdfjs-dist` 3, con `isEvalSupported: false`) y guarda en `asistencias`. Ubica las columnas por el texto del encabezado de la página 1 y agrupa cada fila desde su N°, porque los nombres largos ocupan dos líneas. El **momento** de la carga es el mes del archivo (`"2026-09"`) y el **área** es `null`.
+- Cada estrategia decide dónde guarda (`guardarFilas`). La nómina de Mi Aula no podrá usar este flujo: identifica por RUT y crea alumnos.
+- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; la asistencia: `cargas.asistencia` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
 - **Alias de nombres** (sección 6.2): `ProcesadorCargaBase` busca primero el alias de la fuente y el curso y, si no hay, por nombre. Un alias solo vale mientras el alumno siga matriculado en el curso ese año. Al confirmar, cada fila resuelta con un alumno guarda su alias; las descartadas (`null`) no.
 
 **Desviaciones del flujo de la sección 6.1, aceptadas para la presentación:**
@@ -737,7 +759,7 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 
 | Endpoint | Recibe | Responde |
 |----------|--------|----------|
-| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (hoy solo `dia`), `momento` (uno de los momentos del instrumento; DIA: `diagnostico` \| `monitoreo` \| `cierre`) | 200 con la vista previa (abajo). **No guarda nada** |
+| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (`dia` \| `miAulaAsistencia`), `momento` (solo el DIA, obligatorio: `diagnostico` \| `monitoreo` \| `cierre`; la asistencia lo toma del archivo) | 200 con la vista previa (abajo). **No guarda nada** |
 | `POST /api/cargas` | lo mismo + `resoluciones` (opcional, JSON como texto) | 201 con la carga: `{ id, fuente, nombreArchivo, cursoId, anio, momento, area, estado, filasTotales, filasOk, errores: [{ fila, campo, mensaje }], iniciadaEn, finalizadaEn }` |
 | `GET /api/cargas` | — | Las últimas 50 cargas de las fuentes y cursos del usuario, como arriba pero sin `errores` |
 | `GET /api/cargas/:id` | — | Una carga con sus `errores` |
@@ -761,6 +783,7 @@ Vista previa:
 }
 ```
 
+- **Asistencia de Mi Aula:** `area: null`, `momento: "2026-09"` (el mes del archivo), `ejes: []` y, en cada fila, `resultados: { "periodo": "2026-09", "diasPresente": 15, "diasTrabajados": 17, "porcentaje": 88.2 }`. Una fila con 0 y 0 viene como `sinResultado`. La carga queda con el mismo `momento` y `area: null`.
 - **`resultados`** es lo que se va a guardar, y su forma depende de la fuente (sección 3.6). `porcentajesPorEje` y `porcentajeLogro` son los mismos datos para el DIA y quedan **obsoletos**: el frontend debe pasar a leer `resultados`. En otras fuentes vendrán en `null`.
 - **`estado` de cada fila:**
   - `encontrado`: un solo alumno coincide, o se identificó por un alias (`porAlias: true`);
@@ -1039,7 +1062,8 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 
 **Datos y formatos**
 
-- [ ] Formatos de exportación de **Mi Aula** (notas, asistencia y, si existe, nómina de alumnos): ¿trae RUT? ¿Notas parciales o solo promedios? ¿Asistencia diaria, mensual o semestral? ¿Cómo vienen PK y K?
+- [x] Asistencia de **Mi Aula** → informe **mensual** en PDF por curso, sin RUT (sección 4.4). ⏳ Falta la leyenda de las marcas (atrasos, justificadas) y una muestra de PK y K.
+- [ ] Formatos de exportación de **Mi Aula** para notas y, si existe, nómina de alumnos: ¿trae RUT? ¿Notas parciales o solo promedios? ¿Cómo vienen PK y K?
 - [x] Formatos de **Letrapps** y **DIA**: recibidos y descritos en la sección 4.4.
 - [ ] ¿**Letrapps** permite exportar a `.xlsx`? Si no, se lee el PDF.
 - [ ] ¿La plataforma **SEPA** permite descargar en Excel? Falta además el informe de Matemática.

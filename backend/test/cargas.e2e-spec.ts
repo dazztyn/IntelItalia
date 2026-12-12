@@ -7,6 +7,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AlumnosService } from './../src/alumnos/alumnos.service';
 import { AppModule } from './../src/app.module';
+import { Asistencia } from './../src/asistencias/schemas/asistencia.schema';
 import { RegistroAuditoria } from './../src/auditoria/schemas/registro-auditoria.schema';
 import type { SolicitudAutorizada } from './../src/comun/autorizacion';
 import { configurarApp } from './../src/configurar-app';
@@ -18,6 +19,7 @@ import { SemillaModule } from './../src/semilla/semilla.module';
 import { SemillaService } from './../src/semilla/semilla.service';
 import { UsuariosService } from './../src/usuarios/usuarios.service';
 import { crearDiaFicticio } from './../src/semilla/dia-ficticio';
+import { crearAsistenciaFicticia } from './../src/semilla/asistencia-ficticia';
 
 interface Fila {
   fila: number;
@@ -438,6 +440,148 @@ describe('Carga del DIA (e2e)', () => {
       expect(new Set(delDocente.map((carga) => carga.cursoId)).size).toBe(1);
       expect(deCuarto).toBeDefined();
       await pedir(`/api/cargas/${deCuarto!.id}`, docenteId).expect(403);
+    });
+  });
+
+  describe('asistencia de Mi Aula', () => {
+    let asistencia: Buffer;
+    let asistenciaCuarto: Buffer;
+    let alumnoA: string;
+    let asistencias: Model<Asistencia>;
+
+    // Sin `momento`: el mes viene en el archivo.
+    const subirAsistencia = (
+      ruta: string,
+      usuarioId: string,
+      contenido: Buffer = asistencia,
+      nombre = 'asistencia-3a-septiembre.pdf',
+    ) =>
+      request(app.getHttpServer())
+        .post(ruta)
+        .set('x-usuario-prueba', usuarioId)
+        .attach('archivo', contenido, nombre)
+        .field('fuente', 'miAulaAsistencia');
+
+    beforeAll(async () => {
+      asistencias = app.get<Model<Asistencia>>(getModelToken(Asistencia.name));
+      const cursos = app.get(CursosService);
+      const alumnos = app.get(AlumnosService);
+      const tercero = await cursos.resolverCurso(ANIO, '3');
+      if (tercero.estado !== 'encontrado') throw new Error('sin 3°');
+      const [a, b] = await alumnos.listarPorCurso(tercero.curso._id, ANIO);
+      alumnoA = String(a._id);
+      const comoMiAula = (alumno: typeof a) =>
+        [alumno.apellidoPaterno, alumno.apellidoMaterno, alumno.nombres]
+          .filter(Boolean)
+          .join(' ')
+          .toUpperCase();
+
+      asistencia = await crearAsistenciaFicticia({
+        curso: '3° Básico A',
+        mes: 'SEPTIEMBRE',
+        anio: String(ANIO),
+        filas: [
+          { nombre: comoMiAula(a), presentes: 15, ausentes: 2 },
+          { nombre: comoMiAula(b), presentes: 17, ausentes: 0 },
+          { nombre: 'ALUMNO SIN MATRICULA', presentes: 0, ausentes: 0 },
+          { nombre: 'NOMBRE QUE NO EXISTE', presentes: 10, ausentes: 7 },
+        ],
+      });
+      asistenciaCuarto = await crearAsistenciaFicticia({
+        curso: '4° Básico A',
+        filas: [{ nombre: 'ALGUIEN DE CUARTO', presentes: 16, ausentes: 1 }],
+      });
+      await app
+        .get(UsuariosService)
+        .actualizarPermisosRol('docente', ['cargas.asistencia']);
+    });
+
+    it('la vista previa trae el mes y los días de cada alumno', async () => {
+      const vista = cuerpo(
+        await subirAsistencia('/api/cargas/vista-previa', directoraId).expect(
+          200,
+        ),
+      ) as { area: string | null; momento: string; filas: Fila[] };
+
+      expect(vista).toMatchObject({ area: null, momento: '2026-09' });
+      expect(vista.filas.map((f) => f.estado)).toEqual([
+        'encontrado',
+        'encontrado',
+        'sinResultado',
+        'noEncontrado',
+      ]);
+      expect(vista.filas[0].resultados).toEqual({
+        periodo: '2026-09',
+        diasPresente: 15,
+        diasTrabajados: 17,
+        porcentaje: 88.2,
+      });
+      expect(await asistencias.countDocuments()).toBe(0);
+    });
+
+    it('guarda la asistencia del mes y no la duplica al volver a cargar', async () => {
+      const carga = cuerpo(
+        await subirAsistencia('/api/cargas', directoraId).expect(201),
+      ) as Carga & { momento: string; area: string | null };
+
+      expect(carga).toMatchObject({
+        estado: 'completadaConErrores',
+        momento: '2026-09',
+        area: null,
+        filasTotales: 4,
+        filasOk: 2,
+      });
+      expect(await asistencias.countDocuments()).toBe(2);
+      expect(
+        await asistencias.findOne({ alumnoId: alumnoA }).lean(),
+      ).toMatchObject({
+        periodo: '2026-09',
+        diasPresente: 15,
+        diasTrabajados: 17,
+        porcentaje: 88.2,
+        cargaId: new Types.ObjectId(carga.id),
+      });
+
+      await subirAsistencia('/api/cargas', directoraId).expect(201);
+      expect(await asistencias.countDocuments()).toBe(2);
+    });
+
+    it('rechaza otra extensión y un archivo que no es el informe', async () => {
+      await subirAsistencia(
+        '/api/cargas/vista-previa',
+        directoraId,
+        asistencia,
+        'asistencia.xlsx',
+      ).expect(400);
+      await subirAsistencia(
+        '/api/cargas/vista-previa',
+        directoraId,
+        archivo,
+        'asistencia.pdf',
+      ).expect(400);
+    });
+
+    it('el DIA sigue exigiendo el momento', async () => {
+      await request(app.getHttpServer())
+        .post('/api/cargas/vista-previa')
+        .set('x-usuario-prueba', directoraId)
+        .attach('archivo', archivo, 'dia-3a-lectura.xlsx')
+        .field('fuente', 'dia')
+        .expect(400);
+    });
+
+    it('un docente carga la asistencia solo de sus cursos y con el permiso', async () => {
+      await subirAsistencia('/api/cargas/vista-previa', docenteId).expect(200);
+      await subirAsistencia(
+        '/api/cargas/vista-previa',
+        docenteId,
+        asistenciaCuarto,
+      ).expect(403);
+
+      await app
+        .get(UsuariosService)
+        .actualizarPermisosRol('docente', ['cargas.evaluaciones']);
+      await subirAsistencia('/api/cargas/vista-previa', docenteId).expect(403);
     });
   });
 });

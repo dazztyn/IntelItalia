@@ -28,7 +28,7 @@ export type DatosFilaVistaPrevia = Pick<
 export interface VistaPrevia {
   curso: { id: string; nombre: string };
   anio: number;
-  area: 'lenguaje' | 'matematica';
+  area: 'lenguaje' | 'matematica' | null;
   momento: string;
   ejes: string[];
   filas: FilaVistaPrevia[];

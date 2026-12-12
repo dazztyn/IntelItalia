@@ -6,10 +6,14 @@ export class CargaDto {
   @IsIn(FUENTES_CARGA, { message: 'fuente no soportada todavía' })
   fuente!: FuenteCarga;
 
-  /** DIA: diagnostico | monitoreo | cierre (el archivo no lo trae). */
+  /**
+   * DIA: diagnostico | monitoreo | cierre (el archivo no lo trae; lo valida la
+   * estrategia). La asistencia no lo usa: el mes viene en el archivo.
+   */
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  momento!: string;
+  momento?: string;
 }
 
 export class ConfirmarCargaDto extends CargaDto {
