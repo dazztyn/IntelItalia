@@ -15,3 +15,9 @@ export interface DatosAlumno {
   }>;
   pie?: DatosPie;
 }
+
+/** Lo que se ingresa o corrige a mano: identificación y nombre. */
+export type DatosPersonalesAlumno = Pick<
+  DatosAlumno,
+  'rut' | 'ipe' | 'nombres' | 'apellidoPaterno' | 'apellidoMaterno'
+>;

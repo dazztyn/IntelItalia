@@ -1,16 +1,18 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Alumno, AlumnoSchema } from './alumno.schema';
+import { AlumnosController } from './alumnos.controller';
 import { AlumnosService } from './alumnos.service';
 import { AlumnosRepository } from './repositorios/alumnos.repository';
 import { MongooseAlumnosRepository } from './repositorios/mongoose-alumnos.repository';
 
-// Sin controlador propio todavía: el listado por curso está en CursosController
-// (GET /api/cursos/:id/alumnos). La ficha llega con la auditoría de accesos.
+// El listado y el ingreso por curso están en CursosController
+// (/api/cursos/:id/alumnos), y la ficha en FichasController.
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Alumno.name, schema: AlumnoSchema }]),
   ],
+  controllers: [AlumnosController],
   providers: [
     AlumnosService,
     { provide: AlumnosRepository, useClass: MongooseAlumnosRepository },

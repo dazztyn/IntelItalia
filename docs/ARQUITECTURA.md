@@ -192,6 +192,17 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   - `nombreNormalizado` no depende del orden de nombres y apellidos: "Pérez Soto Ana María" y "Ana María Pérez Soto" dan la misma clave. Sirve para identificar al alumno en fuentes sin RUT;
   - `pie` tiene `select: false`: **no aparece en ninguna consulta** salvo que se pida explícitamente (`AlumnosService.obtenerDatosPie`), que solo se usará detrás del permiso `pie.ver`;
   - los alumnos se listan por curso con `GET /api/cursos/:id/alumnos` (sección 3.2), y la ficha de cada uno se obtiene con `GET /api/alumnos/:id` (sección 9.1).
+- **Ingreso manual y corrección:** para alumnos que llegan a mitad de semestre, o mientras no exista la nómina de Mi Aula. Los dos endpoints exigen `alumnos.gestionar` (hoy, solo la Directora) y el alcance por curso de la [sección 7.4](#74-alcance-por-curso):
+
+| Endpoint | Qué hace | Errores |
+|----------|----------|---------|
+| `POST /api/cursos/:id/alumnos` | Cuerpo `{ rut?, ipe?, nombres, apellidoPaterno, apellidoMaterno? }`. Crea al alumno con matrícula activa en el curso, en el año del curso. Si el RUT (o el IPE, si no hay RUT) ya existe, solo le agrega la matrícula y conserva sus datos. Responde 201 con los campos del listado y `existente` | 400 sin RUT ni IPE, con un RUT inválido o un cuerpo mal formado; 403 fuera del alcance; 404 si el curso no existe; 409 si ya tiene matrícula activa ese año, en este curso o en otro |
+| `PATCH /api/alumnos/:id` | Cuerpo con cualquiera de esos campos; `rut`, `ipe` y `apellidoMaterno` aceptan `null`. Se guarda con `save()`, que recalcula `nombreNormalizado` y vuelve a validar. Responde con los campos del listado | 400 sin campos, o si queda sin RUT ni IPE; 403 si ninguna matrícula está en su alcance; 404 si no existe; 409 si el RUT o IPE es de otro alumno |
+
+  - **Asistencia:** no se guarda una fecha de ingreso. Mi Aula entrega 0 y 0 en los meses sin matrícula (sección 4.4), y el % del semestre suma solo los meses con datos. ⏳ Falta confirmar cómo cuenta Mi Aula a un alumno que entra a mitad de mes.
+  - **Auditoría:** `alumno.ingresar` y `alumno.corregir`, solo con identificadores.
+  - **Alias:** apuntan al `alumnoId`, así que corregir un nombre no los rompe.
+  - ⏳ Retiro, traslado y cambio de curso: todavía no tienen endpoint.
 - **Minimización:** solo se guardan los campos que se usan. No se importan dirección, teléfono, datos del apoderado ni diagnósticos detallados, aunque vengan en el archivo.
 
 ### 3.2 `cursos`
@@ -803,6 +814,8 @@ Vista previa:
 
 Además de los archivos, se podrán ingresar o corregir datos a mano desde la ficha del alumno: una nota, un resultado de evaluación o una observación. Estos cambios quedan en el registro de auditoría.
 
+✅ Ya se puede ingresar a un alumno en un curso y corregir su RUT, IPE o nombre (sección 3.1, permiso `alumnos.gestionar`).
+
 ---
 
 ## 7. Autenticación, roles y permisos
@@ -849,6 +862,7 @@ Los permisos se guardan en la colección `roles` y la **Directora puede editarlo
 | Permiso | Dir. | Insp. | UTP | Conv. | Eval. | Orient. | Dupla | PIE | Doc.¹ |
 |---------|:----:|:-----:|:---:|:-----:|:-----:|:-------:|:-----:|:---:|:-----:|
 | `alumnos.ver` (ficha general, notas, asistencia, evaluaciones) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `alumnos.gestionar` (ingresar alumnos a un curso y corregir sus datos) | ✅ | — | — | — | — | — | — | — | — |
 | `alertas.ver` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `alertas.gestionar` (seguimiento / cierre) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | `cargas.notas` (Mi Aula notas) | ✅ | — | ✅ | — | ✅ | — | — | — | ✅ |
@@ -1062,7 +1076,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 
 **Datos y formatos**
 
-- [x] Asistencia de **Mi Aula** → informe **mensual** en PDF por curso, sin RUT (sección 4.4). ⏳ Falta la leyenda de las marcas (atrasos, justificadas) y una muestra de PK y K.
+- [x] Asistencia de **Mi Aula** → informe **mensual** en PDF por curso, sin RUT (sección 4.4). ⏳ Falta la leyenda de las marcas (atrasos, justificadas), una muestra de PK y K, y saber cómo cuenta los días de un alumno que entra a mitad de mes.
 - [ ] Formatos de exportación de **Mi Aula** para notas y, si existe, nómina de alumnos: ¿trae RUT? ¿Notas parciales o solo promedios? ¿Cómo vienen PK y K?
 - [x] Formatos de **Letrapps** y **DIA**: recibidos y descritos en la sección 4.4.
 - [ ] ¿**Letrapps** permite exportar a `.xlsx`? Si no, se lee el PDF.

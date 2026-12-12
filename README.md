@@ -17,7 +17,7 @@ Con esos datos, la plataforma busca dar a la directiva y a los docentes **alerta
 
 | Área | Implementado | Para el MVP (15 de diciembre) | Después del MVP |
 |------|--------------|-------------------------------|-----------------|
-| Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; semilla con datos ficticios | Pasar `VITE_GOOGLE_CLIENT_ID` al build de Docker para la demo | Despliegue en el hosting definitivo (por decidir) |
+| Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; ingreso manual y corrección de alumnos por curso (API); semilla con datos ficticios | Pasar `VITE_GOOGLE_CLIENT_ID` al build de Docker para la demo | Despliegue en el hosting definitivo (por decidir) |
 | Acceso | Login con Google y lista blanca de correos; sesión con cookie httpOnly; roles `directora` y `docente` con permisos editables y alcance por curso; administración de usuarios (API) | — | Los otros 7 roles |
 | Lectura | Cursos, alumnos por curso y ficha del alumno con los resultados del DIA, con alcance por curso y auditoría | Asistencia, alertas y semáforo en la ficha; resumen de curso (`GET /api/cursos/:id/resumen`) y dashboard (`GET /api/dashboard`) | Notas en la ficha |
 | Cargas | Carga del DIA con vista previa, resolución de filas dudosas, alias de nombres y confirmación; permiso y extensión por fuente (ver [Cómo funciona la carga del DIA](#cómo-funciona-la-carga-del-dia)). Asistencia mensual de Mi Aula (PDF) en el backend | Pestaña de asistencia en `/cargas`; Letrapps (PDF) si alcanza el tiempo | Notas y nómina de Mi Aula y SEPA, a la espera de un formato utilizable |
