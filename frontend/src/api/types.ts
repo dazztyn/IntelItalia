@@ -1,5 +1,6 @@
 export const PERMISOS = [
   'alumnos.ver',
+  'alumnos.gestionar',
   'alertas.ver',
   'alertas.gestionar',
   'cargas.notas',
