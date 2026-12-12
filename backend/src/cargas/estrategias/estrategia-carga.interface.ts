@@ -20,7 +20,10 @@ export interface DatosParseados<TDatos = unknown, TMeta = unknown> {
   anio: number;
   nivel: Nivel;
   letra: string | null;
-  area: 'lenguaje' | 'matematica';
+  /** `null` en las fuentes sin área (asistencia). */
+  area: 'lenguaje' | 'matematica' | null;
+  /** El que eligió el usuario (DIA) o el que trae el archivo (asistencia: "2026-09"). */
+  momento: string;
   ejes: string[];
   filas: FilaExtraida<TDatos>[];
   meta: TMeta;
@@ -35,7 +38,7 @@ export interface ResultadoProcesamientoCarga {
   cursoId: Types.ObjectId;
   anio: number;
   momento: string;
-  area: string;
+  area: string | null;
   filasTotales: number;
   filasOk: number;
   errores: ErrorFila[];

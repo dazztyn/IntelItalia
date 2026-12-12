@@ -233,7 +233,7 @@ export abstract class ProcesadorCargaBase<
       curso: { id: String(curso._id), nombre: curso.nombre },
       anio: parseado.anio,
       area: parseado.area,
-      momento: dto.momento,
+      momento: parseado.momento,
       ejes: parseado.ejes,
       filas,
     };
