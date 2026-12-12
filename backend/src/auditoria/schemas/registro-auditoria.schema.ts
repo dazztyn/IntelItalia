@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type RegistroAuditoriaDocument = HydratedDocument<RegistroAuditoria>;
 
@@ -8,7 +8,7 @@ export type RegistroAuditoriaDocument = HydratedDocument<RegistroAuditoria>;
   versionKey: false,
 })
 export class RegistroAuditoria {
-  @Prop({ type: Types.ObjectId, ref: 'Usuario', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Usuario', default: null })
   usuarioId: Types.ObjectId | null;
 
   @Prop({ required: true, trim: true })
@@ -20,7 +20,7 @@ export class RegistroAuditoria {
   @Prop({ type: String, default: null })
   recursoId: string | null;
 
-  @Prop({ type: Types.ObjectId, ref: 'Alumno', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Alumno', default: null })
   alumnoId: Types.ObjectId | null;
 
   @Prop({ required: true, trim: true })

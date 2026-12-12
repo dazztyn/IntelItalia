@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { esRutValido, normalizarRut } from '../comun/rut';
 import { claveNombre } from '../comun/texto';
 
@@ -14,7 +14,7 @@ export class Matricula {
   @Prop({ required: true, min: 2000, max: 2100 })
   anio: number;
 
-  @Prop({ type: Types.ObjectId, ref: 'Curso', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Curso', required: true })
   cursoId: Types.ObjectId;
 
   @Prop({ type: String, enum: ESTADOS_MATRICULA, default: 'activa' })

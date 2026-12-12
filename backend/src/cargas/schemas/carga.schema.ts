@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export const FUENTES_CARGA = ['dia', 'miAulaAsistencia'] as const; // ⏳ miAulaNotas, letrapps, sepa
 export type FuenteCarga = (typeof FUENTES_CARGA)[number];
@@ -36,10 +36,10 @@ export class Carga {
   @Prop({ required: true, trim: true })
   nombreArchivo: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Usuario', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Usuario', required: true })
   usuarioId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Curso', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Curso', required: true })
   cursoId: Types.ObjectId;
 
   @Prop({ required: true, min: 2000, max: 2100 })
