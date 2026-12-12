@@ -20,7 +20,7 @@ Con esos datos, la plataforma busca dar a la directiva y a los docentes **alerta
 | Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; semilla con datos ficticios | — |
 | Acceso | Login con Google y lista blanca de correos; sesión con cookie httpOnly; roles y permisos editables; administración de usuarios (API) | 7 de los 9 roles; pantallas de administración |
 | Lectura | Cursos, alumnos por curso y ficha del alumno, con alcance por curso y auditoría | Notas, asistencia y alertas en la ficha |
-| Cargas | Carga del DIA con vista previa, resolución de filas dudosas y confirmación | Letrapps; Mi Aula y SEPA, a la espera del formato real |
+| Cargas | Carga del DIA con vista previa, resolución de filas dudosas, alias de nombres y confirmación; permiso y extensión por fuente (ver [Cómo funciona la carga del DIA](#cómo-funciona-la-carga-del-dia)) | Letrapps; Mi Aula y SEPA, a la espera del formato real |
 | Alertas | — | Motor de alertas y reglas configurables |
 | Frontend | Inicio de sesión con Google conectado a la API y rutas protegidas | Cursos, ficha, cargas, dashboard y administración |
 
@@ -90,6 +90,74 @@ Requisitos: Node.js 22, Docker Desktop y un Client ID de OAuth de Google ("Aplic
 
 Para levantar todo en Docker, como en el servidor: `docker compose up -d --build` (queda en `http://localhost:8080`). El login con Google todavía no funciona en ese modo, porque falta pasarle `VITE_GOOGLE_CLIENT_ID` al build del frontend.
 
+## Cómo funciona la carga del DIA
+
+La pantalla `/cargas` sube el reporte del **DIA** (Agencia de Calidad) de un curso. El formato completo está en la sección 4.4 de [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) y el contrato de la API, en la sección 6.2.1.
+
+### Formato del archivo
+
+Es un `.xlsx` por curso y área, con una sola hoja. El lector (`backend/src/cargas/parsers/dia.parser.ts`) busca las etiquetas en las primeras 30 filas, sin depender de posiciones fijas:
+
+| Dato | De dónde sale | Ejemplo |
+|------|---------------|---------|
+| Curso | Fila "Curso" | "3 A", "3°B" o "3 Básico A" → nivel 3, letra A |
+| Año | Fila "Fecha de descarga" (el DIA no trae el año) | "23/04/2026 17:09:32" → 2026 |
+| Área | Título sobre la tabla | "EJES DE HABILIDAD" → Lenguaje; "PORCENTAJE DE RESPUESTAS…" → Matemática |
+| Alumnos | Filas bajo el encabezado "Nombre del Estudiante" | Una fila por alumno |
+| Resultados | Las demás columnas del encabezado | Lectura: `localizar`, `interpretarRelacionar`, `reflexionar`. Matemática: `OA2`, `OA5`… |
+
+- Los porcentajes vienen como texto con coma ("73,08") y se convierten a número. `porcentajeLogro` es el promedio de los ejes u OA.
+- Una fila sin ningún porcentaje es un alumno que no rindió (`sinResultado`), nunca un 0%. Una fila incompleta o con un valor fuera de 0–100 queda con error.
+- El **momento** (diagnóstico, monitoreo o cierre) no viene en el archivo: lo elige el usuario.
+
+### Flujo en dos pasos
+
+El archivo no se guarda en el servidor: se procesa en memoria y se sube dos veces.
+
+1. **`POST /api/cargas/vista-previa`** lee el archivo, identifica el curso y los alumnos, y muestra el resultado sin escribir nada.
+2. **`POST /api/cargas/confirmar`** recibe el mismo archivo y las decisiones del usuario sobre las filas dudosas, repite el análisis y guarda.
+
+Antes de leer, `CargasService` elige la estrategia de la fuente (`DiaEstrategia`) y revisa su permiso (`cargas.evaluaciones`, si no responde 403) y su extensión (`.xlsx`, si no responde 400).
+
+### Cómo se detecta el curso
+
+El curso sale del archivo, no de la tarjeta donde se sube. Con el año, el nivel y la letra, `CursosService.resolverCurso` busca:
+
+- **Ningún curso de ese nivel en ese año:** error 400.
+- **Un solo curso:** se usa ese, aunque el archivo traiga una letra ("3 A" encuentra al 3° Básico sin letra), salvo que el curso tenga otra letra.
+- **Varios cursos (3° A y 3° B):** el de la misma letra; si ninguno coincide, error 400.
+
+Si el usuario no tiene ese curso asignado (alcance por curso), la carga responde 403.
+
+### Cómo se identifica a cada alumno
+
+El DIA no trae RUT, así que el alumno se busca por **curso y nombre**:
+
+1. Se toman todas las matrículas del curso en ese año, incluidas las de alumnos retirados o trasladados.
+2. Cada nombre se normaliza con `claveNombre`: mayúsculas, sin tildes ni signos y con las palabras en orden alfabético. Así "PÉREZ SOTO ANA" y "Ana Pérez Soto" coinciden.
+3. Cada fila queda en uno de estos estados:
+
+| Estado | Cuándo |
+|--------|--------|
+| `encontrado` con `porAlias` | Ese nombre ya se resolvió en una carga anterior del DIA en ese curso |
+| `encontrado` | El nombre coincide con un solo alumno |
+| `ambiguo` | Coincide con varios; la fila trae los candidatos |
+| `noEncontrado` | No coincide con nadie (sobrenombre, error de tipeo, un nombre que falta) |
+| `sinResultado` / `error` | Lo decidió el lector (ver arriba) |
+
+Las filas `ambiguo` y `noEncontrado` se muestran en la pantalla para que el usuario elija al alumno o descarte la fila.
+
+### Qué se guarda al confirmar
+
+- Cada fila aprobada va a `resultadosEvaluacion`, una por alumno, prueba, año, momento y área. Subir otra vez el mismo DIA y momento **reemplaza** el resultado, no lo duplica.
+- Un alumno elegido a mano debe tener matrícula activa en el curso y no repetirse en otra fila. Si no, la fila va al informe de errores.
+- Lo que el usuario resolvió se guarda como **alias** en `aliasNombres` (por fuente y curso), para no volver a preguntarlo. Las filas descartadas no crean alias.
+- Queda un registro en `cargas`, con totales y errores por número de fila (sin nombres), y la auditoría `carga.crear`.
+
+Para probarlo con datos ficticios: `npm run semilla -- 2026` y después `npm run dia-ficticio -- 3 lenguaje 2026` en `backend/`. El año tiene que ser el mismo. El archivo queda en `backend/archivos-ficticios/`, que no se sube al repositorio.
+
+Para agregar otra prueba con el mismo flujo, ver "Cómo agregar una prueba nueva" en [CLAUDE.md](CLAUDE.md).
+
 ## Comandos útiles
 
 | Carpeta | Comando | Qué hace |
@@ -98,6 +166,7 @@ Para levantar todo en Docker, como en el servidor: `docker compose up -d --build
 | `backend` | `npm test` | Tests unitarios (Jest) |
 | `backend` | `npm run test:e2e` | Tests e2e con MongoDB en memoria |
 | `backend` | `npm run build` | Compila la API |
+| `backend` | `npm run dia-ficticio -- 3 lenguaje 2026` | Genera un DIA ficticio con los alumnos de la semilla |
 | `frontend` | `npm run lint` | ESLint |
 | `frontend` | `npm run build` | Verifica los tipos y compila |
 
