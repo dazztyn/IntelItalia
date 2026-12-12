@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type AliasNombreDocument = HydratedDocument<AliasNombre>;
 
@@ -15,16 +15,16 @@ export class AliasNombre {
   fuente: string;
 
   /** Por curso: un alias de 3° no identifica a un alumno de otro curso. */
-  @Prop({ type: Types.ObjectId, ref: 'Curso', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Curso', required: true })
   cursoId: Types.ObjectId;
 
   @Prop({ required: true })
   clave: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'Alumno', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Alumno', required: true })
   alumnoId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Usuario', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Usuario', required: true })
   creadoPor: Types.ObjectId;
 }
 

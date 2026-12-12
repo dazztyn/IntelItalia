@@ -14,13 +14,13 @@ export type ResultadoEvaluacionDocument = HydratedDocument<ResultadoEvaluacion>;
   timestamps: { createdAt: 'creadoEn', updatedAt: 'actualizadoEn' },
 })
 export class ResultadoEvaluacion {
-  @Prop({ type: Types.ObjectId, ref: 'Alumno', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Alumno', required: true })
   alumnoId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'TipoEvaluacion', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'TipoEvaluacion', required: true })
   tipoEvaluacionId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Curso', required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Curso', required: true })
   cursoId: Types.ObjectId;
 
   @Prop({ required: true, min: 2000, max: 2100 })
@@ -44,7 +44,7 @@ export class ResultadoEvaluacion {
   fechaAplicacion: Date | null;
 
   /** Carga que originó el dato (trazabilidad). */
-  @Prop({ type: Types.ObjectId, ref: 'Carga', default: null })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Carga', default: null })
   cargaId: Types.ObjectId | null;
 }
 
