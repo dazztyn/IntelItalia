@@ -2,7 +2,7 @@ import { pedir } from './cliente'
 
 export type FuenteCarga = 'dia' | 'miAulaAsistencia' | 'letrapps' | 'nominaSige'
 
-export type EstadoFila = 'encontrado' | 'ambiguo' | 'noEncontrado' | 'sinResultado' | 'error'
+export type EstadoFila = 'encontrado' | 'nuevo' | 'ambiguo' | 'noEncontrado' | 'sinResultado' | 'error'
 
 export interface FilaVistaPrevia {
   fila: number

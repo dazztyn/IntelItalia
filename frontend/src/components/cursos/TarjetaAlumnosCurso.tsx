@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { confirmarCarga, previsualizarCarga, type ResultadoCarga } from '../../api/cargas'
+import { confirmarCarga, previsualizarCarga, type FilaVistaPrevia, type ResultadoCarga } from '../../api/cargas'
 import { ErrorApi } from '../../api/cliente'
 import type { Curso } from '../../api/types'
 import { useAlumnosDeCurso } from '../../hooks/consultas'
@@ -9,18 +9,33 @@ import { useAlumnosDeCurso } from '../../hooks/consultas'
 const FUENTE_NOMINA = 'nominaSige'
 const TAMANO_MAXIMO = 5 * 1024 * 1024 // el mismo límite que el backend
 const MAXIMO_ERRORES = 3
+
 const BOTON =
   'inline-flex w-full items-center justify-center gap-2 rounded-md border border-tinta/10 bg-white px-3 py-2 text-sm font-semibold text-tinta shadow-sm hover:bg-italia-verde/5 hover:shadow-md has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-italia-verde focus-visible:ring-2 focus-visible:ring-italia-verde disabled:pointer-events-none disabled:opacity-50 dark:bg-noche dark:text-italia-blanco'
+
 type EstadoNomina =
   | { tipo: 'ninguna' }
   | { tipo: 'revisando'; archivo: File }
-  | { tipo: 'lista'; archivo: File; alumnos: number; errores: number; cargando: boolean }
+  | {
+      tipo: 'lista'
+      archivo: File
+      alumnos: number
+      nuevos: number
+      registrados: number
+      errores: number
+      cargando: boolean
+    }
   | { tipo: 'cargada'; resultado: ResultadoCarga }
   | { tipo: 'error'; mensaje: string }
 
+/** Qué hará la nómina con la fila, según la vista previa del backend. */
+function accion(fila: FilaVistaPrevia): string {
+  return String(fila.resultados?.accion ?? '')
+}
+
 function mensajeDeError(error: unknown, porDefecto: string): string {
   if (error instanceof ErrorApi) {
-    // Mientras el backend no active la nómina, responde 400 "fuente no soportada todavía".
+    // Por si el servidor todavía no tiene activa la nómina (responde 400 "fuente no soportada").
     if (error.estado === 400 && /fuente no soportada/i.test(error.message)) {
       return 'La carga de nóminas todavía no está activa en el servidor. Mientras, agrega a los alumnos a mano.'
     }
@@ -65,6 +80,11 @@ export function TarjetaAlumnosCurso({ curso, conEnlaceLista, alAgregar }: Props)
           tipo: 'lista',
           archivo,
           alumnos: vista.filas.length,
+          // crear: alumno nuevo en el sistema. matricular, actualizar y sinCambios: ya existía.
+          nuevos: vista.filas.filter((fila) => accion(fila) === 'crear').length,
+          registrados: vista.filas.filter((fila) =>
+            ['matricular', 'actualizar', 'sinCambios'].includes(accion(fila)),
+          ).length,
           errores: vista.filas.filter((fila) => fila.estado === 'error').length,
           cargando: false,
         }
@@ -86,7 +106,7 @@ export function TarjetaAlumnosCurso({ curso, conEnlaceLista, alAgregar }: Props)
         momento: null,
         anio: curso.anio,
       })
-      // La lista y el resumen de este curso cambian; las fichas también pueden haber cambiado.
+      // La lista y el resumen de este curso cambian; también las fichas y el dashboard.
       await Promise.all([
         clienteConsultas.invalidateQueries({ queryKey: ['cursos', curso.id] }),
         clienteConsultas.invalidateQueries({ queryKey: ['alumnos'] }),
@@ -127,6 +147,18 @@ export function TarjetaAlumnosCurso({ curso, conEnlaceLista, alAgregar }: Props)
         </span>
       </div>
 
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="text-sm text-secundario">{estado.detalle}</p>
+        {conEnlaceLista && cantidad ? (
+          <Link
+            to={`/?curso=${curso.id}`}
+            className="text-sm font-medium text-verde-texto hover:underline dark:text-emerald-400"
+          >
+            Ver lista
+          </Link>
+        ) : null}
+      </div>
+
       {nomina.tipo === 'revisando' && (
         <p role="status" className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-800">
           Revisando {nomina.archivo.name}…
@@ -137,6 +169,10 @@ export function TarjetaAlumnosCurso({ curso, conEnlaceLista, alAgregar }: Props)
         <div className="rounded-md bg-emerald-100 p-3 text-sm text-emerald-950">
           <p className="font-semibold">
             Nómina con {nomina.alumnos} {nomina.alumnos === 1 ? 'alumno' : 'alumnos'}
+          </p>
+          <p className="mt-0.5">
+            {nomina.nuevos} {nomina.nuevos === 1 ? 'nuevo' : 'nuevos'} · {nomina.registrados} ya{' '}
+            {nomina.registrados === 1 ? 'registrado' : 'registrados'}
           </p>
           {nomina.errores > 0 && (
             <p className="mt-0.5">
@@ -197,20 +233,7 @@ export function TarjetaAlumnosCurso({ curso, conEnlaceLista, alAgregar }: Props)
         </div>
       )}
 
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="text-sm text-secundario">{estado.detalle}</p>
-        {conEnlaceLista && cantidad ? (
-          <Link
-            to={`/?curso=${curso.id}`}
-            className="text-sm font-medium text-verde-texto hover:underline dark:text-emerald-400"
-          >
-            Ver lista
-          </Link>
-        ) : null}
-      </div>
-
-              <div className="mt-auto grid grid-cols-2 gap-2">
+      <div className="mt-auto grid grid-cols-2 gap-2">
         <button type="button" onClick={alAgregar} disabled={ocupada} className={BOTON}>
           <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-600">
             <path d="M10 4a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2h-4v4a1 1 0 1 1-2 0v-4H5a1 1 0 1 1 0-2h4V5a1 1 0 0 1 1-1Z" />
@@ -241,7 +264,6 @@ export function TarjetaAlumnosCurso({ curso, conEnlaceLista, alAgregar }: Props)
             }}
           />
         </label>
-      </div>
       </div>
     </div>
   )
