@@ -1,10 +1,13 @@
 import {
+  Controller,
   ExecutionContext,
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Types } from 'mongoose';
+import { EVENTO_AUDITORIA_ACCESO } from '../../comun/auditoria';
 import {
   Publica,
   RequierePermisos,
@@ -15,6 +18,7 @@ import {
 import { UsuariosService } from '../usuarios.service';
 import { PermisosGuard } from './permisos.guard';
 
+@Controller('usuarios')
 class ControladorDePrueba {
   @Publica()
   salud() {}
@@ -57,14 +61,21 @@ describe('PermisosGuard', () => {
     Promise<UsuarioAutorizado | null>,
     [string]
   >();
-  const guard = new PermisosGuard(new Reflector(), {
-    obtenerUsuarioAutorizado,
-  } as unknown as UsuariosService);
+  const eventos = { emit: jest.fn() };
+  const guard = new PermisosGuard(
+    new Reflector(),
+    { obtenerUsuarioAutorizado } as unknown as UsuariosService,
+    eventos as unknown as EventEmitter2,
+  );
   const conSesion = () =>
-    ({ sesion: { usuarioId: String(docente.id) } }) as SolicitudAutorizada;
+    ({
+      sesion: { usuarioId: String(docente.id) },
+      ip: '127.0.0.1',
+    }) as SolicitudAutorizada;
 
   beforeEach(() => {
     obtenerUsuarioAutorizado.mockReset().mockResolvedValue(docente);
+    eventos.emit.mockReset();
   });
 
   it('deja pasar una ruta pública sin sesión', async () => {
@@ -74,12 +85,14 @@ describe('PermisosGuard', () => {
       true,
     );
     expect(obtenerUsuarioAutorizado).not.toHaveBeenCalled();
+    expect(eventos.emit).not.toHaveBeenCalled();
   });
 
   it('responde 401 sin sesión', async () => {
     await expect(
       guard.canActivate(contexto('subirNotas', {} as SolicitudAutorizada)),
     ).rejects.toThrow(UnauthorizedException);
+    expect(eventos.emit).not.toHaveBeenCalled();
   });
 
   it('responde 401 si el usuario no existe o está inactivo', async () => {
@@ -88,18 +101,38 @@ describe('PermisosGuard', () => {
     await expect(
       guard.canActivate(contexto('subirNotas', conSesion())),
     ).rejects.toThrow(UnauthorizedException);
+    expect(eventos.emit).not.toHaveBeenCalled();
   });
 
-  it('responde 403 si el rol no tiene el permiso', async () => {
+  it('responde 403 y audita si el rol no tiene el permiso', async () => {
     await expect(
       guard.canActivate(contexto('gestionarUsuarios', conSesion())),
     ).rejects.toThrow(ForbiddenException);
+
+    expect(eventos.emit).toHaveBeenCalledWith(
+      EVENTO_AUDITORIA_ACCESO,
+      expect.objectContaining({
+        usuarioId: docente.id,
+        accion: 'accesoDenegado',
+        recurso: 'usuarios',
+        ip: '127.0.0.1',
+      }),
+    );
   });
 
-  it('responde 403 en una ruta sin @RequierePermisos', async () => {
+  it('responde 403 y audita en una ruta sin @RequierePermisos', async () => {
     await expect(
       guard.canActivate(contexto('sinDecorador', conSesion())),
     ).rejects.toThrow(ForbiddenException);
+
+    expect(eventos.emit).toHaveBeenCalledWith(
+      EVENTO_AUDITORIA_ACCESO,
+      expect.objectContaining({
+        usuarioId: docente.id,
+        accion: 'accesoDenegado',
+        recurso: 'usuarios',
+      }),
+    );
   });
 
   it('con @SoloAutenticado basta la sesión, sin permisos', async () => {
@@ -109,6 +142,7 @@ describe('PermisosGuard', () => {
     await expect(
       guard.canActivate(contexto('perfil', {} as SolicitudAutorizada)),
     ).rejects.toThrow(UnauthorizedException);
+    expect(eventos.emit).not.toHaveBeenCalled();
   });
 
   it('con el permiso deja pasar y deja el usuario en la solicitud', async () => {
@@ -119,5 +153,6 @@ describe('PermisosGuard', () => {
     ).resolves.toBe(true);
     expect(obtenerUsuarioAutorizado).toHaveBeenCalledWith(String(docente.id));
     expect(solicitud.usuario).toBe(docente);
+    expect(eventos.emit).not.toHaveBeenCalled();
   });
 });

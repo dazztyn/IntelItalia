@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Error as ErrorMongoose, Types } from 'mongoose';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { esRutValido, normalizarRut } from '../comun/rut';
 import { claveNombre } from '../comun/texto';
@@ -184,7 +188,7 @@ export class AlumnosService {
     ip: string,
     accion: 'alumno.ingresar' | 'alumno.corregir',
   ) {
-    this.eventos.emit('auditoria.acceso', {
+    const registro: NuevoRegistroAuditoria = {
       usuarioId: usuario.id,
       accion,
       recurso: 'alumnos',
@@ -192,6 +196,7 @@ export class AlumnosService {
       alumnoId,
       ip,
       fecha: new Date(),
-    });
+    };
+    this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
   }
 }

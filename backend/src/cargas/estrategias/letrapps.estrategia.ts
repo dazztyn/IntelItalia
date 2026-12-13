@@ -5,6 +5,7 @@ import { CursoDocument } from '../../cursos/curso.schema';
 import { CursosService } from '../../cursos/cursos.service';
 import { EvaluacionesService } from '../../evaluaciones/evaluaciones.service';
 import { CargaDto } from '../dto/carga.dto';
+import { FIRMAS_ARCHIVO } from '../firmas-archivo';
 import { ArchivoLetrapps } from '../interfaces/archivo-letrapps.interface';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
 import { DatosFilaVistaPrevia } from '../interfaces/vista-previa.interface';
@@ -40,6 +41,7 @@ export class LetrappsEstrategia extends ProcesadorCargaBase<
   readonly fuente: FuenteCarga = 'letrapps';
   readonly permiso = 'cargas.evaluaciones' as const;
   readonly extension = '.pdf';
+  readonly firmaBytes = FIRMAS_ARCHIVO.PDF;
 
   constructor(
     cursosService: CursosService,

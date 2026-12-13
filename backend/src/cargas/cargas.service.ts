@@ -6,15 +6,20 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { isObjectIdOrHexString, Types } from 'mongoose';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { cursosPermitidos, tieneAccesoACurso } from '../usuarios/alcance';
 import { CargaDto, ConfirmarCargaDto } from './dto/carga.dto';
 import { DiaEstrategia } from './estrategias/dia.estrategia';
+import { EstrategiaCarga } from './estrategias/estrategia-carga.interface';
 import { LetrappsEstrategia } from './estrategias/letrapps.estrategia';
 import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
+import { tieneFirma } from './firmas-archivo';
 import { ArchivoSubido } from './interfaces/archivo-subido.interface';
 import type { CargaConfirmada } from './interfaces/carga-confirmada.interface';
-import { EstrategiaCarga } from './estrategias/estrategia-carga.interface';
 import { VistaPrevia } from './interfaces/vista-previa.interface';
 import { CargasRepository } from './repositorios/cargas.repository';
 import { CargaDocument, FuenteCarga } from './schemas/carga.schema';
@@ -103,14 +108,15 @@ export class CargasService {
       await this.eventos.emitAsync('carga.confirmada', confirmada);
     }
 
-    this.eventos.emit('auditoria.acceso', {
+    const registro: NuevoRegistroAuditoria = {
       usuarioId: usuario.id,
       accion: 'carga.crear',
       recurso: 'cargas',
       recursoId: String(cargaId),
       ip,
       fecha: new Date(),
-    });
+    };
+    this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
 
     return detalleCarga(carga);
   }
@@ -137,8 +143,9 @@ export class CargasService {
   }
 
   /**
-   * Estrategia de la fuente, después de revisar el permiso y la extensión. El
-   * permiso depende de la fuente, así que se revisa aquí y no en el guard.
+   * Estrategia de la fuente, después de revisar el permiso, la extensión y la
+   * firma binaria (Magic Bytes). El permiso depende de la fuente, así que se
+   * revisa aquí y no en el guard.
    */
   private estrategiaPara(
     dto: CargaDto,
@@ -152,6 +159,11 @@ export class CargasService {
     if (!archivo.originalname.toLowerCase().endsWith(estrategia.extension)) {
       throw new BadRequestException(
         `Solo se aceptan archivos ${estrategia.extension}`,
+      );
+    }
+    if (!tieneFirma(archivo.buffer, estrategia.firmaBytes)) {
+      throw new BadRequestException(
+        `El archivo no tiene el formato ${estrategia.extension} esperado`,
       );
     }
     return estrategia;

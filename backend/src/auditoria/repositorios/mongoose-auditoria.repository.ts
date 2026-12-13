@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { NuevoRegistroAuditoria } from '../interfaces/nuevo-registro-auditoria.interface';
+import { NuevoRegistroAuditoria } from '../../comun/auditoria';
 import {
   RegistroAuditoria,
   RegistroAuditoriaDocument,

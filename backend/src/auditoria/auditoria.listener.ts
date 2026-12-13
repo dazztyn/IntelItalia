@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../comun/auditoria';
 import { AuditoriaRepository } from './auditoria.repository';
-import type { NuevoRegistroAuditoria } from './interfaces/nuevo-registro-auditoria.interface';
 
 @Injectable()
 export class AuditoriaListener {
@@ -9,7 +12,7 @@ export class AuditoriaListener {
 
   constructor(private readonly auditoriaRepo: AuditoriaRepository) {}
 
-  @OnEvent('auditoria.acceso', { async: true })
+  @OnEvent(EVENTO_AUDITORIA_ACCESO, { async: true })
   async manejarEventoAcceso(datos: NuevoRegistroAuditoria): Promise<void> {
     try {
       await this.auditoriaRepo.registrar(datos);

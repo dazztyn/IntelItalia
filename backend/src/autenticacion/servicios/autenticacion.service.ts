@@ -1,5 +1,9 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../../comun/auditoria';
 import type { UsuarioAutorizado } from '../../comun/autorizacion';
 import { UsuariosService } from '../../usuarios/usuarios.service';
 import { VerificadorGoogleService } from './verificador-google.service';
@@ -25,7 +29,7 @@ export class AutenticacionService {
       );
 
     if (!usuarioAutorizado) {
-      this.emisorEventos.emit('auditoria.acceso', {
+      this.auditar({
         usuarioId: null,
         accion: 'accesoDenegado',
         recurso: 'sesion',
@@ -42,7 +46,7 @@ export class AutenticacionService {
 
     await this.usuariosService.registrarUltimoAcceso(idTexto, ahora);
 
-    this.emisorEventos.emit('auditoria.acceso', {
+    this.auditar({
       usuarioId: usuarioAutorizado.id,
       accion: 'inicioSesion',
       recurso: 'sesion',
@@ -54,12 +58,16 @@ export class AutenticacionService {
   }
 
   registrarCierreSesion(usuarioId: string, ip: string): void {
-    this.emisorEventos.emit('auditoria.acceso', {
+    this.auditar({
       usuarioId,
       accion: 'cierreSesion',
       recurso: 'sesion',
       ip,
       fecha: new Date(),
     });
+  }
+
+  private auditar(registro: NuevoRegistroAuditoria): void {
+    this.emisorEventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
   }
 }

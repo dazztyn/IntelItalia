@@ -6,18 +6,23 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Types } from 'mongoose';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { VariablesEntorno } from '../configuracion/validacion';
+import {
+  DatosActualizarUsuario,
+  DatosCrearUsuario,
+} from './interfaces/datos-usuario.interface';
 import { Permiso, ROLES_INICIALES } from './permisos';
 import { RolesRepository } from './repositorios/roles.repository';
 import { UsuariosRepository } from './repositorios/usuarios.repository';
 import { RolDocument } from './schemas/rol.schema';
 import { UsuarioDocument } from './schemas/usuario.schema';
-import {
-  DatosActualizarUsuario,
-  DatosCrearUsuario,
-} from './interfaces/datos-usuario.interface';
 
 export type { UsuarioAutorizado } from '../comun/autorizacion';
 export type DatosUsuario = DatosCrearUsuario;
@@ -28,6 +33,7 @@ export class UsuariosService implements OnModuleInit {
     private readonly usuariosRepo: UsuariosRepository,
     private readonly rolesRepo: RolesRepository,
     private readonly configuracion: ConfigService<VariablesEntorno, true>,
+    private readonly eventos: EventEmitter2,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -49,7 +55,11 @@ export class UsuariosService implements OnModuleInit {
     return this.usuariosRepo.crear(datos);
   }
 
-  async registrarEnListaBlanca(datos: DatosUsuario): Promise<UsuarioDocument> {
+  async registrarEnListaBlanca(
+    datos: DatosUsuario,
+    usuarioActualId?: Types.ObjectId,
+    ip = 'desconocida',
+  ): Promise<UsuarioDocument> {
     const rol = await this.rolesRepo.buscarPorCodigo(datos.rol);
     if (!rol) {
       throw new BadRequestException(`El rol '${datos.rol}' no existe`);
@@ -62,7 +72,15 @@ export class UsuariosService implements OnModuleInit {
       );
     }
 
-    return this.usuariosRepo.crear(datos);
+    const creado = await this.usuariosRepo.crear(datos);
+    this.auditar({
+      usuarioId: usuarioActualId ?? null,
+      accion: 'usuario.crear',
+      recurso: 'usuarios',
+      recursoId: String(creado._id),
+      ip,
+    });
+    return creado;
   }
 
   listarUsuarios(): Promise<UsuarioDocument[]> {
@@ -77,6 +95,7 @@ export class UsuariosService implements OnModuleInit {
     id: string,
     datos: DatosActualizarUsuario,
     usuarioActualId?: Types.ObjectId,
+    ip = 'desconocida',
   ): Promise<UsuarioDocument> {
     if (datos.rol) {
       const rol = await this.rolesRepo.buscarPorCodigo(datos.rol);
@@ -103,12 +122,22 @@ export class UsuariosService implements OnModuleInit {
     if (!actualizado) {
       throw new NotFoundException('El usuario no existe');
     }
+
+    this.auditar({
+      usuarioId: usuarioActualId ?? null,
+      accion: 'usuario.actualizar',
+      recurso: 'usuarios',
+      recursoId: String(actualizado._id),
+      ip,
+    });
     return actualizado;
   }
 
   async actualizarPermisosRol(
     codigo: string,
     permisos: Permiso[],
+    usuarioActualId?: Types.ObjectId,
+    ip = 'desconocida',
   ): Promise<RolDocument> {
     if (codigo === 'directora' && !permisos.includes('usuarios.gestionar')) {
       throw new BadRequestException(
@@ -120,6 +149,14 @@ export class UsuariosService implements OnModuleInit {
     if (!rol) {
       throw new NotFoundException(`El rol '${codigo}' no existe`);
     }
+
+    this.auditar({
+      usuarioId: usuarioActualId ?? null,
+      accion: 'rol.actualizarPermisos',
+      recurso: 'roles',
+      recursoId: rol.codigo,
+      ip,
+    });
     return rol;
   }
 
@@ -158,5 +195,13 @@ export class UsuariosService implements OnModuleInit {
       permisos: rol.permisos,
       cursoIds: usuario.cursoIds,
     };
+  }
+
+  private auditar(datos: Omit<NuevoRegistroAuditoria, 'fecha'>): void {
+    const registro: NuevoRegistroAuditoria = {
+      ...datos,
+      fecha: new Date(),
+    };
+    this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
   }
 }

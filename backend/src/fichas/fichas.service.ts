@@ -8,6 +8,10 @@ import { Types } from 'mongoose';
 import { AlertasService } from '../alertas/alertas.service';
 import type { AlertaDocument } from '../alertas/schemas/alerta.schema';
 import { AlumnosService } from '../alumnos/alumnos.service';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { CursosService } from '../cursos/cursos.service';
 import { EvaluacionesService } from '../evaluaciones/evaluaciones.service';
@@ -134,7 +138,7 @@ export class FichasService {
     ip: string,
     accion: 'ficha.ver' | 'accesoDenegado',
   ) {
-    this.eventos.emit('auditoria.acceso', {
+    const registro: NuevoRegistroAuditoria = {
       usuarioId: usuario.id,
       accion,
       recurso: 'alumnos',
@@ -142,6 +146,7 @@ export class FichasService {
       alumnoId,
       ip,
       fecha: new Date(),
-    });
+    };
+    this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
   }
 }
