@@ -156,3 +156,20 @@ export const NOMBRE_EJE: Record<string, string> = {
   interpretarRelacionar: 'Interpretar y relacionar',
   reflexionar: 'Reflexionar',
 }
+export const NOMBRE_VELOCIDAD: Record<string, string> = {
+  noLector: 'No lector',
+  muyLenta: 'Muy lenta',
+  lenta: 'Lenta',
+  medioBaja: 'Medio baja',
+  medioAlta: 'Medio alta',
+  rapida: 'Rápida',
+  muyRapida: 'Muy rápida',
+}
+
+export const NOMBRE_CALIDAD: Record<string, string> = {
+  noLector: 'No lector',
+  silabica: 'Silábica',
+  palabraAPalabra: 'Palabra a palabra',
+  unidadesCortas: 'Unidades cortas',
+  fluida: 'Fluida',
+}

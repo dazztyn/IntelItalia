@@ -1,4 +1,4 @@
-import type { CategoriaAsistencia, Semaforo } from '../api/types'
+import type { CategoriaAsistencia, Semaforo, Severidad } from '../api/types'
 
 export interface AparienciaEstado {
   etiqueta: string
@@ -65,4 +65,16 @@ export const CATEGORIAS_ASISTENCIA: Record<
 export function nombreSemestre(periodo: string): string {
   const [anio, semestre] = periodo.split('-')
   return `${semestre === 'S1' ? 'primer' : 'segundo'} semestre de ${anio}`
+}
+/** Mismo orden que el backend: informativa → verde … crítica → rojo. */
+export const SEMAFORO_DE_SEVERIDAD: Record<Severidad, Semaforo> = {
+  informativa: 'verde',
+  media: 'amarillo',
+  alta: 'naranjo',
+  critica: 'rojo',
+}
+
+/** Primera letra en mayúscula: "segundo semestre…" → "Segundo semestre…". */
+export function capitalizar(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
 }

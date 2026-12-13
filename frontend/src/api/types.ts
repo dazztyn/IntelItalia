@@ -60,23 +60,50 @@ export interface ResultadoEvaluacionFicha {
   nivelNormalizado: 'bajo' | 'medio' | 'adecuado' | null
 }
 
+export type Severidad = 'informativa' | 'media' | 'alta' | 'critica'
+
+export interface AsistenciaSemestre {
+  /** "2026-S2". */
+  periodo: string
+  diasPresente: number
+  diasTrabajados: number
+  /** 0 a 100. */
+  porcentaje: number
+  categoria: CategoriaAsistencia
+}
+
+export interface AlertaFicha {
+  id: string
+  /** Texto abierto: hoy "asistencia"; después, promedio, DIA… */
+  tipo: string
+  area: Area | null
+  severidad: Severidad
+  /** Los datos que generaron la alerta; su forma depende del tipo. */
+  detalle: Record<string, unknown>
+  estado: 'activa' | 'enSeguimiento' | 'cerrada'
+  fechaDeteccion: string
+}
+
 export interface FichaAlumno extends AlumnoListado {
   matriculas: Array<{
     anio: number
     estado: 'activa' | 'retirada' | 'trasladada'
     curso: { id: string; nombre: string | null }
   }>
+  /** Dato sensible: solo viene si el usuario tiene el permiso pie.ver. */
   pie?: { participa: boolean; tipoNee: 'transitoria' | 'permanente' | null } | null
   evaluaciones: ResultadoEvaluacionFicha[]
-  semaforo: Semaforo | null
-  alertas: unknown[]
+  /** Del año de la matrícula activa. */
+  asistencia: AsistenciaSemestre[]
+  /** Solo con alertas.ver. null = sin datos (nunca verde). */
+  semaforo?: Semaforo | null
+  /** Solo con alertas.ver. */
+  alertas?: AlertaFicha[]
 }
-/** Categorías de asistencia de la escuela, como las guarda el motor de alertas. */
+
 export type CategoriaAsistencia = 'esperado' | 'reiterada' | 'grave' | 'critica'
 
-/** Una fila de GET /api/cursos/:id/resumen. */
 export interface FilaResumenCurso extends AlumnoListado {
-  /** 0 a 100, del semestre en curso; null si no hay asistencia cargada. */
   porcentajeAsistencia: number | null
   categoriaAsistencia: CategoriaAsistencia | null
   /** "2026-S2". */
