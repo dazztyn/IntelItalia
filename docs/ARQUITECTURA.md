@@ -361,7 +361,7 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
 ```
 
 - **Tipos de normalización:** `mapa` (categoría → nivel), `rangos` (número → nivel) y `estandarNivel` (posición respecto de la categoría esperada para el nivel del alumno). Cada instrumento usa **su propio criterio**; el catálogo solo dice cómo traducirlo a la escala común.
-- **Implementación (PGT-54):** colección y servicio en `backend/src/evaluaciones/`. Por ahora el catálogo solo trae `DIA` (`tipos-iniciales.ts`), que se crea al iniciar la API si no existe, como los roles. Su `reglaNormalizacion` tiene `rangos: []` hasta que la escuela defina los cortes (⏳). Letrapps y SEPA se agregan con su carga.
+- **Implementación (PGT-54):** colección y servicio en `backend/src/evaluaciones/`. El catálogo trae `DIA` y `LETRAPPS` (PGT-11), definidos en `tipos-iniciales.ts`, que se crean al iniciar la API si no existen, como los roles. La `reglaNormalizacion` del DIA tiene `rangos: []` hasta que la escuela defina los cortes (⏳), y la de Letrapps solo trae el estándar de 3° (⏳). SEPA se agrega con su carga.
 
 ### 3.7 `resultadosEvaluacion`
 
@@ -383,7 +383,7 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
 ```
 
 - **Índice único:** `{ alumnoId, tipoEvaluacionId, anio, momento, area }`.
-- **Implementación (PGT-54):** `EvaluacionesService.guardarResultado` hace un upsert por el índice único, así que recargar un archivo actualiza en vez de duplicar. Mientras no haya cortes, el DIA se guarda con `nivelNormalizado: null` ("sin clasificar"): no genera alertas, y la ficha muestra los porcentajes.
+- **Implementación (PGT-54):** `EvaluacionesService.guardarResultado` hace un upsert por el índice único, así que recargar un archivo actualiza en vez de duplicar. Mientras no haya cortes, el DIA se guarda con `nivelNormalizado: null` ("sin clasificar"): no genera alertas, y la ficha muestra los porcentajes. Letrapps también se guarda con `nivelNormalizado: null` hasta tener el estándar de cada nivel.
 
 ### 3.8 `resultadosSimce`
 
@@ -500,7 +500,7 @@ Resultados **agregados de la escuela**, sin datos por alumno.
 
 | Instrumento | Nivel de detalle | Áreas | Cursos | Momentos | Estado |
 |-------------|-----------------|-------|--------|----------|--------|
-| **Letrapps** | Por alumno | Lenguaje: es la **prueba de velocidad lectora** de la escuela (dominio lector: PPM, velocidad y calidad) | ⏳ a confirmar (hay muestra de 3°) | Mediciones numeradas (N° 1, N° 2…) | **MVP** |
+| **Letrapps** | Por alumno | Lenguaje: es la **prueba de velocidad lectora** de la escuela (dominio lector: PPM, velocidad y calidad) | ⏳ a confirmar (hay muestra de 3°) | Mediciones numeradas (N° 1, N° 2…) | **MVP** (carga en PDF, PGT-11) |
 | **DIA** (Agencia de Calidad) | Por alumno | Lectura y Matemática (el área socioemocional queda fuera de alcance) | ⏳ a confirmar (hay muestra de 3°) | Diagnóstico, monitoreo intermedio, cierre | **MVP** |
 | **SEPA** (MIDE UC) | Por alumno | Lenguaje y Matemática | 2° básico | ⏳ a confirmar | **MVP** (⏳ formato de carga por definir) |
 | **SIMCE** | Agregado de escuela | Lectura, Matemática (y otras según el año) | 4° todos los años; 6° y 8° se alternan | Anual | Módulo aparte, por definir |
@@ -582,7 +582,11 @@ Muestras anonimizadas que entregó la escuela (octubre 2026). Las muestras **no 
 - **Categorías de velocidad**, de menor a mayor: No Lector, Muy lenta, Lenta, Medio baja, Medio alta, Rápida, Muy rápida.
 - **Categorías de calidad**, de menor a mayor: No Lector (NL), Silábica (SL), Palabra a Palabra (PP), Unidades Cortas (UC), Fluida (FL).
 - **Estándar Mineduc:** los gráficos del informe muestran la categoría esperada para el nivel. En 3° básico es velocidad *Medio alta* y calidad *Unidades Cortas*. ⏳ Falta el estándar de los otros niveles.
-- **Ojo:** una tabla larga puede seguir en la página siguiente, así que el parser debe leer todas las páginas antes de los gráficos.
+- **Ojo:** una tabla larga puede seguir en la página siguiente, así que el parser debe leer todas las páginas antes de los gráficos. En la muestra, la fila que no cupo queda **arriba** de la página 2, sin encabezado de columnas, y **debajo** de ella se repite el encabezado del informe.
+- **No trae el año ni la fecha** en ninguna parte: lo elige el usuario al cargar.
+- La columna Calidad va **centrada**, así que sus textos empiezan a la izquierda de su título: velocidad y calidad se leen por orden, no por posición de columna.
+- ⏳ La muestra no trae alumnos ausentes. Mientras no se vea uno, una fila con nombre y sin PPM se trata como "sin resultado".
+- ⏳ PK y K: falta una muestra (el lector solo reconoce "N° Básico X").
 
 #### DIA (Agencia de Calidad)
 
@@ -757,8 +761,9 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 - **`estrategias/procesador-carga.base.ts`** (`ProcesadorCargaBase`) tiene el flujo común: resolver el curso, revisar el alcance, identificar a los alumnos (sección 6.2) y aplicar las resoluciones. Trae a los alumnos del curso en una sola consulta y los busca en memoria.
 - **`estrategias/dia.estrategia.ts`** (`DiaEstrategia`) aporta lo propio del DIA: leer el archivo con `parsers/dia.parser.ts` (busca las filas por su texto, "Curso", "Fecha de descarga", "Nombre del Estudiante", y no por número fijo), armar los datos de la vista previa y guardar en `resultadosEvaluacion`.
 - **`estrategias/mi-aula-asistencia.estrategia.ts`** (`MiAulaAsistenciaEstrategia`, PGT-8): lee el PDF con `parsers/asistencia.parser.ts` (`pdfjs-dist` 3, con `isEvalSupported: false`) y guarda en `asistencias`. Ubica las columnas por el texto del encabezado de la página 1 y agrupa cada fila desde su N°, porque los nombres largos ocupan dos líneas. El **momento** de la carga es el mes del archivo (`"2026-09"`) y el **área** es `null`.
+- **`estrategias/letrapps.estrategia.ts`** (`LetrappsEstrategia`, PGT-11): lee el PDF con `parsers/letrapps.parser.ts` (comparte con la asistencia el extractor de texto `parsers/pdf.ts`) y guarda en `resultadosEvaluacion` con área `lenguaje` y `resultados: { ppm, velocidad, calidad, textoLeido }`. El usuario elige el **año** (`anio`, porque el archivo no lo trae) y la **medición** (`momento`), que se compara con la "Medición N° X" del archivo. Las categorías se guardan como en la sección 3.6; una desconocida es error de esa fila.
 - Cada estrategia decide dónde guarda (`guardarFilas`). La nómina de Mi Aula no podrá usar este flujo: identifica por RUT y crea alumnos.
-- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; la asistencia: `cargas.asistencia` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
+- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; Letrapps: `cargas.evaluaciones` y `.pdf`; la asistencia: `cargas.asistencia` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
 - **Alias de nombres** (sección 6.2): `ProcesadorCargaBase` busca primero el alias de la fuente y el curso y, si no hay, por nombre. Un alias solo vale mientras el alumno siga matriculado en el curso ese año. Al confirmar, cada fila resuelta con un alumno guarda su alias; las descartadas (`null`) no.
 
 **Desviaciones del flujo de la sección 6.1, aceptadas para la presentación:**
@@ -770,7 +775,7 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 
 | Endpoint | Recibe | Responde |
 |----------|--------|----------|
-| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (`dia` \| `miAulaAsistencia`), `momento` (solo el DIA, obligatorio: `diagnostico` \| `monitoreo` \| `cierre`; la asistencia lo toma del archivo) | 200 con la vista previa (abajo). **No guarda nada** |
+| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (`dia` \| `letrapps` \| `miAulaAsistencia`), `momento` (obligatorio en el DIA: `diagnostico` \| `monitoreo` \| `cierre`; y en Letrapps: `medicion1` \| `medicion2` \| `medicion3`; la asistencia lo toma del archivo), `anio` (solo Letrapps, obligatorio; las otras fuentes lo ignoran) | 200 con la vista previa (abajo). **No guarda nada** |
 | `POST /api/cargas` | lo mismo + `resoluciones` (opcional, JSON como texto) | 201 con la carga: `{ id, fuente, nombreArchivo, cursoId, anio, momento, area, estado, filasTotales, filasOk, errores: [{ fila, campo, mensaje }], iniciadaEn, finalizadaEn }` |
 | `GET /api/cargas` | — | Las últimas 50 cargas de las fuentes y cursos del usuario, como arriba pero sin `errores` |
 | `GET /api/cargas/:id` | — | Una carga con sus `errores` |
@@ -795,17 +800,18 @@ Vista previa:
 ```
 
 - **Asistencia de Mi Aula:** `area: null`, `momento: "2026-09"` (el mes del archivo), `ejes: []` y, en cada fila, `resultados: { "periodo": "2026-09", "diasPresente": 15, "diasTrabajados": 17, "porcentaje": 88.2 }`. Una fila con 0 y 0 viene como `sinResultado`. La carga queda con el mismo `momento` y `area: null`.
+- **Letrapps:** `area: "lenguaje"`, `momento: "medicion1"`, `ejes: []` y, en cada fila, `resultados: { "ppm": 66, "velocidad": "lenta", "calidad": "palabraAPalabra", "textoLeido": "Cómo plantar un árbol" }`. "No Lector" con 0 ppm es un resultado; una fila sin PPM viene como `sinResultado`.
 - **`resultados`** es lo que se va a guardar, y su forma depende de la fuente (sección 3.6). `porcentajesPorEje` y `porcentajeLogro` son los mismos datos para el DIA y quedan **obsoletos**: el frontend debe pasar a leer `resultados`. En otras fuentes vendrán en `null`.
 - **`estado` de cada fila:**
   - `encontrado`: un solo alumno coincide, o se identificó por un alias (`porAlias: true`);
   - `ambiguo`: varios coinciden, y están en `candidatos`;
   - `noEncontrado`: nadie coincide. El frontend ofrece los alumnos del curso con `GET /api/cursos/:id/alumnos`;
   - `sinResultado`: el alumno no rindió. No se guarda nada, nunca 0%;
-  - `error`: porcentajes inválidos o incompletos, explicado en `mensaje`. Ese campo solo viene en las filas con error.
+  - `error`: datos inválidos o incompletos (porcentajes del DIA, categorías de Letrapps…), explicado en `mensaje`. Ese campo solo viene en las filas con error.
 - **`resoluciones`:** `{ "<fila>": "<alumnoId>" | null }`, solo para las filas dudosas. `null` descarta la fila. El alumno elegido tiene que estar matriculado en el curso. Una fila `ambiguo` o `noEncontrado` sin resolver queda como error de la carga.
 - **`estado` de la carga:** `completada` (sin errores), `completadaConErrores` o `fallida` (no se guardó ninguna fila).
 - **Errores de la petición:**
-  - 400: falta el archivo, no tiene la extensión de la fuente, `fuente` o `momento` no son válidos, el archivo no tiene el formato de la fuente, el curso no existe ese año o las `resoluciones` están mal formadas;
+  - 400: falta el archivo, no tiene la extensión de la fuente, `fuente` o `momento` no son válidos, en Letrapps falta `anio` o la medición del archivo no es la elegida, el archivo no tiene el formato de la fuente, el curso no existe ese año o las `resoluciones` están mal formadas;
   - 403: falta el permiso de la fuente, o la carga o el curso están fuera del alcance;
   - 413: el archivo supera 5 MB.
 - **Auditoría:** cada carga confirmada registra `carga.crear`.
@@ -1079,7 +1085,8 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - [x] Asistencia de **Mi Aula** → informe **mensual** en PDF por curso, sin RUT (sección 4.4). ⏳ Falta la leyenda de las marcas (atrasos, justificadas), una muestra de PK y K, y saber cómo cuenta los días de un alumno que entra a mitad de mes.
 - [ ] Formatos de exportación de **Mi Aula** para notas y, si existe, nómina de alumnos: ¿trae RUT? ¿Notas parciales o solo promedios? ¿Cómo vienen PK y K?
 - [x] Formatos de **Letrapps** y **DIA**: recibidos y descritos en la sección 4.4.
-- [ ] ¿**Letrapps** permite exportar a `.xlsx`? Si no, se lee el PDF.
+- [ ] ¿**Letrapps** permite exportar a `.xlsx`? Si no, se lee el PDF (así funciona desde PGT-11).
+- [ ] ¿Cómo aparece en el informe de **Letrapps** un alumno ausente?
 - [ ] ¿La plataforma **SEPA** permite descargar en Excel? Falta además el informe de Matemática.
 - [ ] En qué cursos y momentos se aplica cada instrumento, y cuántas mediciones de Letrapps hay al año.
 - [x] ¿Qué es la "prueba de velocidad lectora" de la propuesta? → Es **Letrapps**, con resultados por alumno.
