@@ -127,9 +127,9 @@ Despliegue: Docker Compose (`docker-compose.yml`; `docker-compose.dev.yml` para 
 |------|--------------------------|-----------|
 | Base | Infraestructura y CI (PGT-42); entidades `cursos`, `asignaturas`, `alumnos` y `npm run semilla` (PGT-43); creación de cursos por año (`POST /api/cursos` y `/api/cursos/preparar-anio`); ingreso manual de alumnos (`POST /api/cursos/:id/alumnos`) y corrección (`PATCH /api/alumnos/:id`), con `alumnos.gestionar` | Retiro, traslado y cambio de curso |
 | Acceso | Roles y permisos (PGT-7), login con Google (PGT-6) y administración de usuarios: `/api/usuarios` (PGT-51) | Otros 7 roles; pantallas de administración |
-| Lectura | `GET /api/cursos`, `GET /api/cursos/:id/alumnos` (PGT-56/57) y la ficha `GET /api/alumnos/:id` con auditoría (PGT-9) | Semáforo, alertas, notas y asistencia en la ficha |
+| Lectura | `GET /api/cursos`, `GET /api/cursos/:id/alumnos` (PGT-56/57) y la ficha `GET /api/alumnos/:id` con auditoría (PGT-9); en la ficha, asistencia por semestre, semáforo y alertas, y resumen de curso `GET /api/cursos/:id/resumen` (PGT-27; semáforo y alertas con `alertas.ver`) | Notas en la ficha; `GET /api/dashboard` |
 | Cargas | Carga de evaluaciones externas con una estrategia por fuente (`cargas/estrategias/`), hoy el DIA y Letrapps (PDF, PGT-11): vista previa, confirmación, permiso y extensión por fuente, historial filtrado por fuente y curso, y alias de nombres (`/api/cargas`, PGT-54); colecciones `tiposEvaluacion`, `resultadosEvaluacion`, `cargas` y `aliasNombres`. Asistencia mensual de Mi Aula en PDF (fuente `miAulaAsistencia`, colección `asistencias`, PGT-8) | Lector de SEPA; notas y nómina de Mi Aula (pendiente 7); BullMQ |
-| Alertas | — | Motor, `reglasAlerta`, `alertas`, `estadosAlumno` (sección 5) |
+| Alertas | Motor en `backend/src/alertas/` con un evaluador por tipo, hoy solo asistencia por semestre; colecciones `reglasAlerta`, `alertas` y `estadosAlumno`; semáforo; recálculo del curso después de cada carga (evento `carga.confirmada`) y `npm run recalcular-alertas` (PGT-27) | Alertas de promedio (PGT-28), externas, cruzadas y de tendencia; seguimiento y cierre manual; edición de reglas; BullMQ; confirmar los meses de cada semestre |
 | Frontend | Login con Google y sesión real; layout con `Topbar` y `Sidebar` (menú según permisos) y TanStack Query. Rutas: `/` vista general (tabla de alumnos por curso con la API y dashboard con datos de ejemplo de `datos/ejemplo.ts`), `/alumnos/:id` ficha con los resultados del DIA y `/cargas` carga del DIA (permiso `cargas.evaluaciones`) | Dashboard con datos reales, administración y alertas |
 
 ### Pendientes acordados (implementar después)
@@ -143,12 +143,13 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
 5. **Aviso del popup de Google** ("Cross-Origin-Opener-Policy would block the window.postMessage call"): no rompe el login. Se silencia con el encabezado `Cross-Origin-Opener-Policy: same-origin-allow-popups` en Vite y Nginx.
 6. **Año académico** (idea, sin decidir): colección `aniosAcademicos` con año vigente, fechas de los semestres y cierre, para no depender de la fecha del sistema y bloquear cargas en años cerrados. Los datos **no** se guardan dentro del año: ya están separados por `anio` y `periodo`.
 7. **Mi Aula en PDF (notas y nómina):** la asistencia mensual ya se carga (PGT-8, lector con `pdfjs-dist` 3, que también sirve para Letrapps). Falta la nómina y las notas: confirmar que el PDF trae texto, preguntar si Mi Aula exporta a Excel o CSV (preferible) y conseguir una muestra **anonimizada** (¿la nómina trae RUT?). La nómina crea a los alumnos reales y destraba la identificación de las demás cargas. Falta también la leyenda de las marcas de asistencia (atrasos, justificadas) y una muestra de PK y K.
-8. **Dashboard** (`/?vista=dashboard`): sigue con datos de ejemplo de `frontend/src/datos/ejemplo.ts`. Pasarlo a datos reales cuando existan las alertas.
-9. **Ficha:** falta la sección "Notas y asistencia: pendiente de Mi Aula".
+8. **Dashboard** (`/?vista=dashboard`): sigue con datos de ejemplo de `frontend/src/datos/ejemplo.ts`. Las alertas de asistencia ya existen: falta `GET /api/dashboard` y pasarlo a datos reales.
+9. **Ficha:** falta la sección "Notas: pendiente de Mi Aula".
 10. **Frontend de cargas:** pasar a leer `resultados` en la vista previa (`porcentajesPorEje` y `porcentajeLogro` quedaron obsoletos) y, opcionalmente, avisar cuando una fila se identificó por alias (`porAlias`).
 11. **Sugerir el alumno más parecido** (idea, después del MVP): hoy una fila `noEncontrado` llega sin `candidatos` y el frontend lista a todos los alumnos libres del curso, sin orden. Idea: que `ProcesadorCargaBase.identificar` llene `candidatos` con los alumnos del curso ordenados por parecido (p. ej. cuántas palabras de `claveNombre` comparten), para cubrir sobrenombres ("Josefita" / "Josefa"), errores de tipeo y un segundo nombre que falta en el archivo. Solo sugiere: el usuario sigue eligiendo, y el alias recuerda lo elegido.
 12. **Frontend de alumnos:** botón "Agregar alumno" en la tabla del curso (`POST /api/cursos/:id/alumnos`, avisar cuando responde `existente: true`) y edición de RUT, IPE y nombre desde la ficha (`PATCH /api/alumnos/:id`), ambos visibles solo con `alumnos.gestionar`. Más adelante, ofrecer "crear alumno" desde una fila `noEncontrado` de la vista previa.
 13. **Frontend de Letrapps:** la carga ya existe en la API (PGT-11). Activar la pestaña de `/cargas` (`fuente: 'letrapps'` en `datos/tiposCarga.ts` y en `FuenteCarga`), aceptar `.pdf` según el tipo, agregar el selector de medición, enviar `anio`, y mostrar PPM, velocidad y calidad en la vista previa y en la ficha (hoy la ficha muestra "—" para un resultado de Letrapps).
+14. **Frontend de alertas** (la API ya existe, PGT-27): en la ficha, asistencia por semestre, semáforo y alertas; en la tabla del curso, usar `GET /api/cursos/:id/resumen` para mostrar % de asistencia, semáforo y conteo (reemplaza datos de ejemplo). Sin `alertas.ver`, `semaforo`, `alertas`, `alertasActivas` y `conteo` **no vienen** (ajustar `api/types.ts`). `semaforo: null` es "sin datos", no verde.
 
 ### Cómo agregar una prueba nueva (evaluación externa)
 
@@ -158,6 +159,15 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
 4. Crear `XEstrategia extends ProcesadorCargaBase` en `backend/src/cargas/estrategias/`. Declara `fuente`, `permiso` (p. ej. `cargas.evaluaciones`) y `extension` (p. ej. `.xlsx`), e implementa `parsear` (usa el lector y devuelve el `momento`: el que eligió el usuario, validado, o el que trae el archivo, como el mes de la asistencia; `area` puede ser `null`; si el archivo no trae el año, como Letrapps, se exige `anio`, opcional en `CargaDto`), `armarDatosVistaPrevia` (devuelve `resultados`, lo que se guarda) y `guardarFilas`. Los alias, el permiso y la auditoría los resuelven la base y `CargasService`.
 5. Agregar la fuente a `FUENTES_CARGA` (`cargas/schemas/carga.schema.ts`), registrar la estrategia como provider en `cargas.module.ts` y sumarla al mapa del constructor de `CargasService`.
 6. En el frontend, cambiar `fuente: null` por la fuente en `frontend/src/datos/tiposCarga.ts`.
+
+### Cómo agregar un tipo de alerta
+
+1. Crear el evaluador en `backend/src/alertas/evaluadores/` (implementa `EvaluadorAlerta`), con su test. Devuelve las alertas detectadas (con `detalle` que las explique), o `null` si no tiene datos del alumno.
+2. Agregar su regla en `alertas/reglas-iniciales.ts`, con los umbrales en `parametros` (nunca fijos en la lógica).
+3. Si necesita otros datos, agregarlos a `ContextoAlumno` y cargarlos en `MotorAlertasService.recalcularCurso`, con **una** consulta por curso, no una por alumno.
+4. Sumarlo al provider `EVALUADORES` de `alertas.module.ts`.
+
+La conciliación (crear, actualizar y cerrar), el semáforo y los endpoints no cambian.
 
 ## Comandos
 
@@ -185,6 +195,7 @@ npm run semilla       # carga datos FICTICIOS (asignaturas, cursos PK–8° y al
 npm run dia-ficticio -- 3 lenguaje 2026   # genera un DIA FICTICIO (.xlsx) con los alumnos de la semilla en backend/archivos-ficticios/ (no se sube)
 npm run asistencia-ficticia -- 3 2026 9   # genera una asistencia mensual de Mi Aula FICTICIA (.pdf), mismo uso
 npm run letrapps-ficticio -- 3 1 2026     # genera un informe de Letrapps FICTICIO (.pdf): nivel, medición y año
+npm run recalcular-alertas -- 2026        # recalcula alertas y semáforo de todos los cursos del año, en el MONGO_URI de .env
 
 # Frontend
 cd frontend

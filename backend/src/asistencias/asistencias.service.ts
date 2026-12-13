@@ -1,10 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import { DatosAsistenciaMensual } from './interfaces/datos-asistencia.interface';
+import { Types } from 'mongoose';
+import {
+  DatosAsistenciaMensual,
+  RegistroAsistenciaMensual,
+} from './interfaces/datos-asistencia.interface';
 import { AsistenciasRepository } from './repositorios/asistencias.repository';
 
 @Injectable()
 export class AsistenciasService {
   constructor(private readonly asistenciasRepo: AsistenciasRepository) {}
+
+  listarPorAlumnos(
+    alumnoIds: Types.ObjectId[],
+    anio: number,
+  ): Promise<RegistroAsistenciaMensual[]> {
+    return this.asistenciasRepo.listarPorAlumnos(alumnoIds, anio);
+  }
 
   /**
    * Guarda la asistencia del mes. El porcentaje se calcula aquí porque
