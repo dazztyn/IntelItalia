@@ -603,6 +603,14 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
   - **Listo (PGT-22, parte 2):** la carga en el backend (fuente `nominaSige`, sección 6.2.1), que crea y matricula por RUN o IPE, marca los retiros y guarda `fechaIngreso` y `fechaRetiro` en la matrícula.
   - ⏳ Falta la pestaña del frontend.
   - Los nombres se guardan **tal como vienen, en mayúsculas**. A un alumno que ya existe no se le cambian.
+- **Casos conocidos (⏳ por resolver):**
+
+| Caso | Qué pasa | Qué hacer mientras | Arreglo propuesto |
+|------|----------|--------------------|-------------------|
+| **Un alumno con IPE recibe RUN** (p. ej. un alumno migrante que regulariza su situación) | La carga lo busca solo por el número que trae el archivo. Como no lo encuentra por el RUN nuevo, **lo crea de nuevo**: el mismo alumno queda dos veces, activo en el mismo curso. Las cargas que identifican por nombre (asistencia, DIA, Letrapps) lo ven **ambiguo**, y su historial queda partido en dos registros. | En la vista previa sale como `nuevo` aunque ya exista. **Antes de confirmar**, agregarle el RUN al alumno existente con `PATCH /api/alumnos/:id`. Así la carga lo encuentra. | Si no se encuentra por RUN, buscar en el curso a un alumno con IPE y el mismo `claveNombre`, y marcar la fila como "posible mismo alumno". Conviene hacerlo **antes de cargar datos reales**. |
+| **La matrícula no guarda su `cargaId`** | La asistencia y los resultados sí guardan la carga que los creó, pero las matrículas no. La auditoría registra quién subió la nómina y cuándo (`carga.crear`), pero **no qué alumnos cambió**. Por eso no se puede revertir automáticamente una carga equivocada (p. ej. una nómina antigua que reactiva un retiro). | Volver a subir la nómina correcta: la carga deja cada matrícula como dice el archivo. Corregir a mano lo que haga falta. | Agregar `cargaId` a `Matricula` y guardarlo al crear, matricular o actualizar. |
+| **Refactor de `rama-pablo`** | Su rama exige `firmaBytes` en toda estrategia y cambia cómo se emite la auditoría. Al juntar las ramas, `NominaSigeEstrategia` **no compila** hasta adaptarla. | Nada: el CI corre build y tests en cada PR, así que el error se ve antes de mergear. | Declarar `firmaBytes = FIRMAS_ARCHIVO.PDF` y usar `EVENTO_AUDITORIA_ACCESO` (lo adapta Pablo). |
+| **Retirados con alertas** | El motor de alertas recalcula solo a los alumnos activos. Las alertas y el semáforo que un alumno tenía antes de su retiro quedan como estaban. | No afecta los listados, el resumen del curso ni el dashboard, que solo cuentan a los activos. La ficha del retirado sigue mostrando su último semáforo. | Cerrar las alertas de un alumno al retirarlo. |
 
 #### Asistencia mensual (Mi Aula)
 

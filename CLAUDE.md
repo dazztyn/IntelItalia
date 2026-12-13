@@ -153,6 +153,11 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
 13. **Frontend de Letrapps:** la carga ya existe en la API (PGT-11). Activar la pestaña de `/cargas` (`fuente: 'letrapps'` en `datos/tiposCarga.ts` y en `FuenteCarga`), aceptar `.pdf` según el tipo, agregar el selector de medición, enviar `anio`, y mostrar PPM, velocidad y calidad en la vista previa y en la ficha (hoy la ficha muestra "—" para un resultado de Letrapps).
 14. **Frontend de alertas** (la API ya existe, PGT-27): en la ficha, asistencia por semestre, semáforo y alertas; en la tabla del curso, usar `GET /api/cursos/:id/resumen` para mostrar % de asistencia, semáforo y conteo (reemplaza datos de ejemplo). Sin `alertas.ver`, `semaforo`, `alertas`, `alertasActivas` y `conteo` **no vienen** (ajustar `api/types.ts`). `semaforo: null` es "sin datos", no verde.
 15. **Frontend de la nómina** (la API ya existe, PGT-22): pestaña "Nómina (SIGE)" en `/cargas` (`fuente: 'nominaSige'` en `datos/tiposCarga.ts` y en `FuenteCarga`), solo con `alumnos.gestionar` (la ruta `/cargas` y el menú hoy exigen `cargas.evaluaciones`), aceptar `.pdf` y enviar `anio` solo si el usuario lo elige. En la vista previa, mostrar `resultados.accion`, el estado `nuevo`, `nombreDistinto` y el `mensaje` de las filas con error; no hay `resoluciones`. Al confirmar, invalidar `['alumnos']` y `['cargas']`. Contrato en la sección 6.2.1 de `ARQUITECTURA.md`.
+16. **Casos conocidos de la nómina** (detalle en la sección 4.4 de `ARQUITECTURA.md`, "Casos conocidos"):
+    - **IPE → RUN:** un alumno guardado con IPE que el SIGE ya trae con RUN se crea de nuevo y queda duplicado. Mientras no se arregle, agregarle el RUN con `PATCH /api/alumnos/:id` **antes** de confirmar la carga. Arreglo: si no se encuentra por RUN, buscar en el curso a un alumno con IPE y el mismo `claveNombre`, y avisar en la vista previa. **Hacerlo antes de cargar datos reales.**
+    - **`cargaId` en la matrícula:** sin él no se sabe qué carga cambió cada matrícula ni se puede revertir una carga equivocada.
+    - **Al mergear `rama-pablo`:** `NominaSigeEstrategia` necesita `firmaBytes` y la auditoría nueva.
+    - **Retirados:** cerrar sus alertas al retirarlos. Hoy el motor solo recalcula a los activos.
 
 ### Cómo agregar una prueba nueva (evaluación externa)
 
