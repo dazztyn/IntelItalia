@@ -241,6 +241,7 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
 
   - El listado de alumnos **nunca** incluye `pie`, `nombreNormalizado` ni `matriculas` (minimización, sección 8.4).
   - Sin sesión responden 401, como todas las rutas protegidas (sección 7.3).
+  - `GET /api/cursos/:id/resumen` suma la asistencia y el semáforo de cada alumno (sección 9.2).
 
 **Creación de cursos**, ambos con `@RequierePermisos('cursos.gestionar')` (hoy, solo la Directora):
 
@@ -418,6 +419,11 @@ Resultados **agregados de la escuela**, sin datos por alumno.
       { desde: 85, hasta: 90,   categoria: "reiterada",   severidad: "media" },
       { desde: 50, hasta: 85,   categoria: "grave",       severidad: "alta" },
       { desde: null, hasta: 50, categoria: "critica",     severidad: "critica" }
+    ],
+    // Meses (1–12) de cada semestre. ⏳ Confirmar con la escuela
+    semestres: [
+      { codigo: "S1", meses: [3, 4, 5, 6, 7] },
+      { codigo: "S2", meses: [8, 9, 10, 11, 12] }
     ]
   }
 }
@@ -458,7 +464,8 @@ Resultados **agregados de la escuela**, sin datos por alumno.
   detalle: { promedio: 3.8, umbral: 4.0 },
   fechaDeteccion: ISODate,
   estado: "activa",           // "activa" | "enSeguimiento" | "cerrada"
-  cerradaPor: null,
+  cerradaEn: null,
+  cerradaPor: null,           // null en una alerta cerrada = la cerró el motor
   comentarioCierre: null
 }
 ```
@@ -471,15 +478,21 @@ Resultados **agregados de la escuela**, sin datos por alumno.
   alumnoId: ObjectId,
   anio: 2026,
   cursoId: ObjectId,
-  semaforo: "rojo",                  // "verde" | "amarillo" | "naranjo" | "rojo"
+  semaforo: "rojo",                  // "verde" | "amarillo" | "naranjo" | "rojo" | null (sin datos)
   categoriaAsistencia: "reiterada",
   porcentajeAsistencia: 87.3,
+  periodoAsistencia: "2026-S2",      // semestre en curso, del que salen los dos de arriba
   promedios: { general: 4.9, lenguaje: 3.8, matematica: 5.2 },
   alertasActivas: [ObjectId],
   resumen: "Rendimiento bajo solo en Lenguaje · Inasistencia reiterada",
   calculadoEn: ISODate
 }
 ```
+
+**Implementación (PGT-27):** las tres colecciones están en `backend/src/alertas/`.
+
+- La regla `asistencia` (`reglas-iniciales.ts`) se crea al iniciar la API si no existe, así que no pisa lo que se edite. ⏳ Todavía no hay API ni pantalla para editarla.
+- `estadosAlumno` es único por `{ alumnoId, anio }`. `promedios` y `resumen` llegan con las alertas de rendimiento.
 
 ### 3.10 Otras colecciones
 
@@ -637,6 +650,8 @@ Criterios entregados por la escuela:
 - Los rangos se escriben como **intervalos continuos**: se usa `< 90%` en vez de "hasta 89%" y `< 85%` en vez de "hasta 84%". Así ningún porcentaje con decimales queda sin categoría (p. ej. 89,5% o 84,7%).
 - **Exactamente 50%** cuenta como "Grave" (confirmado por la escuela).
 - **El porcentaje se calcula por semestre** (confirmado). La categoría del alumno es la del semestre en curso. Los semestres anteriores quedan en el historial de la ficha.
+- **Semestres:** S1 = marzo a julio y S2 = agosto a diciembre, configurables en la regla. Enero y febrero no cuentan. ⏳ Confirmar con la escuela.
+- **Semestre en curso:** el último del año con datos del alumno (no depende de la fecha del sistema). Se suman los días presentes y trabajados de sus meses, en cualquier curso.
 
 #### b) Rendimiento por área (notas)
 
@@ -703,6 +718,8 @@ El semáforo de `estadosAlumno` corresponde a la **severidad más alta** entre s
 | alta | 🟠 naranjo |
 | crítica | 🔴 rojo |
 
+Si ningún tipo de alerta tiene datos del alumno, el semáforo es `null` (**sin datos**), nunca verde.
+
 ### 5.4 Cuándo se recalcula
 
 1. **Después de cada carga:** al terminar el job de carga se encola un job `recalcularAlertas` en BullMQ, solo con los alumnos afectados.
@@ -710,6 +727,13 @@ El semáforo de `estadosAlumno` corresponde a la **severidad más alta** entre s
 3. **Recálculo manual** desde la administración, por si algo queda inconsistente.
 
 Una alerta que deja de cumplirse se **cierra automáticamente** y queda en el historial. El personal también puede ponerla en seguimiento o cerrarla con un comentario.
+
+**Implementación (PGT-27):**
+
+- **Un evaluador por tipo de alerta** (`backend/src/alertas/evaluadores/`), hoy solo el de asistencia. El motor (`motor-alertas.service.ts`) los corre, los concilia con las alertas abiertas (por tipo y área) y calcula el semáforo. Una alerta que sigue cumpliéndose conserva su estado y su fecha de detección, y actualiza `severidad` y `detalle`. Si su regla está inactiva, el evaluador se salta y sus alertas abiertas se cierran.
+- **Después de cada carga** con al menos una fila guardada, `CargasService` emite `carga.confirmada` y se recalculan los alumnos con matrícula activa en ese curso. Se hace dentro de la petición, todavía sin BullMQ. Si falla, la carga no se pierde: se registra el `cursoId` en los logs.
+- **Recálculo manual:** `npm run recalcular-alertas -- 2026` (todos los cursos del año). Es también la forma de aplicar un cambio de regla y de calcular lo cargado antes del motor. ⏳ Falta hacerlo desde la administración.
+- ⏳ Faltan poner en seguimiento y cerrar a mano (`alertas.gestionar`).
 
 ---
 
@@ -1028,8 +1052,8 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 |------|-------|-----------|--------|
 | `/ingresar` | Inicio de sesión | Botón de Google; mensaje claro si el correo no está autorizado | ✅ |
 | `/` | **Vista general**, con dos pestañas en la barra superior | **Listado de alumnos** (por defecto): selector de curso (`?curso=<id>`) y tabla de alumnos del curso, cada uno con enlace a su ficha. Es la vista de curso: no tiene ruta propia. ⏳ Falta sumar semáforo, % de asistencia, promedios y último resultado externo | ✅ Listado con datos de la API |
-| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ⏳ Diseño con datos de ejemplo (`frontend/src/datos/ejemplo.ts`, con la etiqueta "Datos de ejemplo"); necesita el motor de alertas |
-| `/alumnos/:id` | **Ficha del alumno** | Resumen y semáforo; asistencia en el tiempo; notas por asignatura (Lenguaje y Matemática destacadas); línea de tiempo de evaluaciones externas; alertas activas e historial; observaciones (según permisos) | ✅ Datos, matrícula y evaluaciones externas (DIA con % por eje). ⏳ Semáforo, alertas, notas, asistencia y observaciones |
+| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ⏳ Diseño con datos de ejemplo (`frontend/src/datos/ejemplo.ts`, con la etiqueta "Datos de ejemplo"); falta `GET /api/dashboard` |
+| `/alumnos/:id` | **Ficha del alumno** | Resumen y semáforo; asistencia en el tiempo; notas por asignatura (Lenguaje y Matemática destacadas); línea de tiempo de evaluaciones externas; alertas activas e historial; observaciones (según permisos) | ✅ Datos, matrícula y evaluaciones externas (DIA con % por eje). ⏳ Semáforo, alertas y asistencia (la API ya los entrega), notas y observaciones |
 | `/cargas` | Cargas | Una pestaña por fuente y una tarjeta por curso: subir archivo, vista previa, resolver filas dudosas, guardar e informe de errores por fila. Las tarjetas muestran lo ya cargado (`GET /api/cargas`). Exige `cargas.evaluaciones` | ✅ DIA (Lectura y Matemática). ⏳ Letrapps, SEPA y Mi Aula aparecen como "Pronto" |
 | `/simce` | SIMCE | Resultados de la escuela por año, nivel y asignatura | ⏳ |
 | `/admin/usuarios` | Usuarios | Lista blanca: agregar o desactivar correos, asignar roles y, a los docentes, sus cursos | ⏳ (la API ya existe) |
@@ -1061,8 +1085,13 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
     "resultados": { "porcentajesPorEje": { "localizar": 55, "interpretarRelacionar": 70, "reflexionar": 20 }, "porcentajeLogro": 48.33 },
     "nivelNormalizado": null
   }],
-  "semaforo": null,
-  "alertas": []
+  "asistencia": [{ "periodo": "2026-S2", "diasPresente": 9, "diasTrabajados": 20, "porcentaje": 45, "categoria": "critica" }],
+  "semaforo": "rojo",
+  "alertas": [{
+    "id": "…", "tipo": "asistencia", "area": null, "severidad": "critica",
+    "detalle": { "periodo": "2026-S2", "porcentaje": 45, "categoria": "critica", "diasPresente": 9, "diasTrabajados": 20, "desde": null, "hasta": 50 },
+    "estado": "activa", "fechaDeteccion": "2026-10-05T12:00:00.000Z"
+  }]
 }
 ```
 
@@ -1071,10 +1100,34 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - **`pie`** solo viene si el usuario tiene `pie.ver` (sección 8.2). Puede ser `null` si el alumno no tiene el dato. Sin el permiso, el campo **no aparece**.
 - **Orden:** `matriculas` va del año más reciente al más antiguo. `evaluaciones` también, y dentro del año va por instrumento, momento (en el orden del instrumento: diagnóstico, monitoreo, cierre) y área.
 - **`nivelNormalizado: null`** significa "sin clasificar": el DIA todavía no tiene cortes (sección 4.3).
-- ⏳ **`semaforo` y `alertas`** van vacíos hasta que exista el motor de alertas (sección 5). Después se llenan desde `estadosAlumno` y `alertas`, sin cambiar el contrato.
-- ⏳ **Notas y asistencia** no vienen todavía: dependen del formato de Mi Aula. El frontend muestra esa sección como pendiente.
+- **Implementación (PGT-27):** `asistencia`, `semaforo` y `alertas` son del año de la matrícula activa o, si no hay, de la más reciente.
+  - **`asistencia`:** un elemento por semestre con datos, el último es el semestre en curso. Lista vacía si no hay.
+  - **`semaforo` y `alertas`** solo vienen si el usuario tiene `alertas.ver`; sin el permiso, las claves **no aparecen**. `semaforo: null` es "sin datos". `alertas` trae las abiertas (`activa` o `enSeguimiento`).
+- ⏳ **Notas** no vienen todavía: dependen del formato de Mi Aula. El frontend muestra esa sección como pendiente.
 - **Auditoría:** cada acceso registra `ficha.ver`, con `alumnoId`.
 - **Errores:** 400 si el id no es válido, 404 si el alumno no existe.
+
+### 9.2 Implementación del resumen de curso (PGT-27)
+
+`GET /api/cursos/:id/resumen`, en `backend/src/alertas/` (no en `cursos/`, para evitar una dependencia circular). El año es el del curso.
+
+```json
+{
+  "curso": { "id": "…", "nombre": "3° Básico", "anio": 2026 },
+  "alumnos": [{
+    "id": "…", "rut": "12345678-5", "ipe": null,
+    "nombres": "Ana María", "apellidoPaterno": "Pérez", "apellidoMaterno": "Soto",
+    "porcentajeAsistencia": 45, "categoriaAsistencia": "critica", "periodoAsistencia": "2026-S2",
+    "semaforo": "rojo", "alertasActivas": 1
+  }],
+  "conteo": { "verde": 0, "amarillo": 0, "naranjo": 0, "rojo": 1, "sinDatos": 0 }
+}
+```
+
+- **Permiso:** `alumnos.ver`. `semaforo`, `alertasActivas` y `conteo` solo vienen con `alertas.ver`.
+- **Alumnos:** los de matrícula activa en el curso, ordenados por apellido, con los campos del listado. Sin datos, los tres campos de asistencia y `semaforo` van en `null`, y `alertasActivas` en 0.
+- **Errores:** 400 si el id no es válido; 403 fuera del alcance (se revisa antes de buscar el curso); 404 si no existe.
+- Sin auditoría, igual que el listado.
 
 ## 10. Preguntas abiertas y próximos pasos
 
@@ -1097,6 +1150,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 
 - [x] **Asistencia exactamente 50%** → "Grave".
 - [x] ¿Cómo se mide la asistencia? → **Por semestre**.
+- [ ] ¿Qué **meses** tiene cada semestre? Hoy: S1 marzo a julio y S2 agosto a diciembre.
 - [x] Escala de notas de la escuela → recibida (sección 5.2 b).
 - [ ] Nombres de las categorías 5.0–5.9 y 4.0–4.9 ("Bueno" y "Suficiente").
 - [ ] **Umbral preventivo:** ¿4.5 o todo el rango 4.0–4.9? Y validar la regla de tendencia.

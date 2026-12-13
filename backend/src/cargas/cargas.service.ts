@@ -13,6 +13,7 @@ import { DiaEstrategia } from './estrategias/dia.estrategia';
 import { LetrappsEstrategia } from './estrategias/letrapps.estrategia';
 import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
 import { ArchivoSubido } from './interfaces/archivo-subido.interface';
+import type { CargaConfirmada } from './interfaces/carga-confirmada.interface';
 import { EstrategiaCarga } from './estrategias/estrategia-carga.interface';
 import { VistaPrevia } from './interfaces/vista-previa.interface';
 import { CargasRepository } from './repositorios/cargas.repository';
@@ -90,6 +91,17 @@ export class CargasService {
       iniciadaEn,
       finalizadaEn: new Date(),
     });
+
+    if (resultado.filasOk > 0) {
+      const confirmada: CargaConfirmada = {
+        cursoId: resultado.cursoId,
+        anio: resultado.anio,
+        fuente: dto.fuente,
+      };
+      // shortcut: recálculo dentro de la petición; pasar a un job de BullMQ
+      // (sección 5.4) cuando las cargas sean asíncronas.
+      await this.eventos.emitAsync('carga.confirmada', confirmada);
+    }
 
     this.eventos.emit('auditoria.acceso', {
       usuarioId: usuario.id,
