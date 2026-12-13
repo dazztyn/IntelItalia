@@ -12,6 +12,7 @@ import { CargaDto, ConfirmarCargaDto } from './dto/carga.dto';
 import { DiaEstrategia } from './estrategias/dia.estrategia';
 import { LetrappsEstrategia } from './estrategias/letrapps.estrategia';
 import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
+import { NominaSigeEstrategia } from './estrategias/nomina-sige.estrategia';
 import { ArchivoSubido } from './interfaces/archivo-subido.interface';
 import type { CargaConfirmada } from './interfaces/carga-confirmada.interface';
 import { EstrategiaCarga } from './estrategias/estrategia-carga.interface';
@@ -28,12 +29,14 @@ export class CargasService {
     private readonly diaEstrategia: DiaEstrategia,
     private readonly miAulaAsistenciaEstrategia: MiAulaAsistenciaEstrategia,
     private readonly letrappsEstrategia: LetrappsEstrategia,
+    private readonly nominaSigeEstrategia: NominaSigeEstrategia,
     private readonly eventos: EventEmitter2,
   ) {
     for (const estrategia of [
       this.diaEstrategia,
       this.miAulaAsistenciaEstrategia,
       this.letrappsEstrategia,
+      this.nominaSigeEstrategia,
     ]) {
       this.estrategias.set(estrategia.fuente, estrategia);
     }
