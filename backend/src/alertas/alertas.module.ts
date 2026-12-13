@@ -5,6 +5,7 @@ import { AsistenciasModule } from '../asistencias/asistencias.module';
 import { CursosModule } from '../cursos/cursos.module';
 import { AlertasListener } from './alertas.listener';
 import { AlertasService } from './alertas.service';
+import { DashboardController } from './dashboard.controller';
 import { EvaluadorAsistencia } from './evaluadores/evaluador-asistencia';
 import { EVALUADORES, MotorAlertasService } from './motor-alertas.service';
 import { AlertasRepository } from './repositorios/alertas.repository';
@@ -32,7 +33,7 @@ import { ReglaAlerta, ReglaAlertaSchema } from './schemas/regla-alerta.schema';
     CursosModule,
     AsistenciasModule,
   ],
-  controllers: [ResumenCursoController],
+  controllers: [ResumenCursoController, DashboardController],
   providers: [
     AlertasService,
     MotorAlertasService,

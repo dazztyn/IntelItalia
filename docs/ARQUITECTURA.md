@@ -242,6 +242,7 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   - El listado de alumnos **nunca** incluye `pie`, `nombreNormalizado` ni `matriculas` (minimización, sección 8.4).
   - Sin sesión responden 401, como todas las rutas protegidas (sección 7.3).
   - `GET /api/cursos/:id/resumen` suma la asistencia y el semáforo de cada alumno (sección 9.2).
+  - `GET /api/dashboard` entrega los totales de la escuela y de cada curso (sección 9.3).
 
 **Creación de cursos**, ambos con `@RequierePermisos('cursos.gestionar')` (hoy, solo la Directora):
 
@@ -1052,7 +1053,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 |------|-------|-----------|--------|
 | `/ingresar` | Inicio de sesión | Botón de Google; mensaje claro si el correo no está autorizado | ✅ |
 | `/` | **Vista general**, con dos pestañas en la barra superior | **Listado de alumnos** (por defecto): selector de curso (`?curso=<id>`) y tabla de alumnos del curso, cada uno con enlace a su ficha. Es la vista de curso: no tiene ruta propia. ⏳ Falta sumar semáforo, % de asistencia, promedios y último resultado externo | ✅ Listado con datos de la API |
-| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ⏳ Diseño con datos de ejemplo (`frontend/src/datos/ejemplo.ts`, con la etiqueta "Datos de ejemplo"); falta `GET /api/dashboard` |
+| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ⏳ Diseño con datos de ejemplo (`frontend/src/datos/ejemplo.ts`, con la etiqueta "Datos de ejemplo"); la API ya entrega la asistencia y el semáforo (`GET /api/dashboard`, sección 9.3), falta conectarla. Las tarjetas de notas quedan "pendiente de Mi Aula" |
 | `/alumnos/:id` | **Ficha del alumno** | Resumen y semáforo; asistencia en el tiempo; notas por asignatura (Lenguaje y Matemática destacadas); línea de tiempo de evaluaciones externas; alertas activas e historial; observaciones (según permisos) | ✅ Datos, matrícula y evaluaciones externas (DIA con % por eje). ⏳ Semáforo, alertas y asistencia (la API ya los entrega), notas y observaciones |
 | `/cargas` | Cargas | Una pestaña por fuente y una tarjeta por curso: subir archivo, vista previa, resolver filas dudosas, guardar e informe de errores por fila. Las tarjetas muestran lo ya cargado (`GET /api/cargas`). Exige `cargas.evaluaciones` | ✅ DIA (Lectura y Matemática). ⏳ Letrapps, SEPA y Mi Aula aparecen como "Pronto" |
 | `/simce` | SIMCE | Resultados de la escuela por año, nivel y asignatura | ⏳ |
@@ -1128,6 +1129,32 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - **Alumnos:** los de matrícula activa en el curso, ordenados por apellido, con los campos del listado. Sin datos, los tres campos de asistencia y `semaforo` van en `null`, y `alertasActivas` en 0.
 - **Errores:** 400 si el id no es válido; 403 fuera del alcance (se revisa antes de buscar el curso); 404 si no existe.
 - Sin auditoría, igual que el listado.
+
+### 9.3 Implementación del dashboard
+
+`GET /api/dashboard?anio=2026`, en `backend/src/alertas/`.
+
+```json
+{
+  "anio": 2026,
+  "totalAlumnos": 200,
+  "asistenciaPromedio": 88.6,
+  "conteo": { "verde": 10, "amarillo": 1, "naranjo": 4, "rojo": 4, "sinDatos": 181 },
+  "porCurso": [{
+    "id": "…", "nombre": "3° Básico", "totalAlumnos": 20, "asistenciaPromedio": 88.6,
+    "conteo": { "verde": 10, "amarillo": 1, "naranjo": 4, "rojo": 4, "sinDatos": 1 }
+  }]
+}
+```
+
+- **Permiso:** `alumnos.ver`. `conteo` y `porCurso[].conteo` solo vienen con `alertas.ver`.
+- **Año:** sin `anio`, usa el año actual.
+- **Alcance:** un usuario con `cursosAsignados` recibe solo sus cursos, y los totales son los de esos cursos.
+- **Alumnos:** los de matrícula activa; el estado de un retirado no cuenta.
+- **`asistenciaPromedio`:** promedio del % de los alumnos con datos (el del semestre en curso de cada uno), con un decimal; `null` si ninguno tiene.
+- **Errores:** 400 si `anio` no es un número.
+- ⏳ **Promedios de notas** (general, Lenguaje y Matemática): no vienen todavía; llegan con las notas de Mi Aula (PGT-28). Tampoco hay conteo por categoría de asistencia ni por área con alertas.
+- Sin auditoría: son agregados, sin datos personales.
 
 ## 10. Preguntas abiertas y próximos pasos
 
