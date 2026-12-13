@@ -90,6 +90,7 @@ export function TarjetaAlumnosCurso({ curso, conEnlaceLista, alAgregar }: Props)
       await Promise.all([
         clienteConsultas.invalidateQueries({ queryKey: ['cursos', curso.id] }),
         clienteConsultas.invalidateQueries({ queryKey: ['alumnos'] }),
+        clienteConsultas.invalidateQueries({ queryKey: ['dashboard'] }),
       ])
       setNomina({ tipo: 'cargada', resultado })
     } catch (error) {

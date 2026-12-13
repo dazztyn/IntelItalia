@@ -52,8 +52,8 @@ function Formulario({ curso, alCerrar }: { curso: Curso; alCerrar: () => void })
         apellidoPaterno: campos.apellidoPaterno.trim(),
         apellidoMaterno: campos.apellidoMaterno.trim() || null,
       })
-      // La tarjeta y la vista general muestran la lista nueva.
       await clienteConsultas.invalidateQueries({ queryKey: ['cursos', curso.id ] })
+      await clienteConsultas.invalidateQueries({ queryKey: ['dashboard'] })
       setResultado(alumno)
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'No pudimos agregar al alumno. Intenta de nuevo.')
@@ -201,7 +201,9 @@ function Formulario({ curso, alCerrar }: { curso: Curso; alCerrar: () => void })
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm font-medium">
-                Apellido materno <span className="text-xs font-normal text-secundario">(opcional)</span>
+                <div className="flex flex-row gap-1 items-center">
+                  Apellido materno <span className="text-xs font-normal text-secundario">(opcional)</span>
+                </div>
                 <input
                   value={campos.apellidoMaterno}
                   onChange={(evento) => cambiar('apellidoMaterno')(evento.target.value)}

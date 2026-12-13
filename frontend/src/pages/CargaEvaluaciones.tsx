@@ -246,6 +246,7 @@ export function CargaEvaluaciones() {
       clienteConsultas.invalidateQueries({ queryKey: ['alumnos'] }),
       clienteConsultas.invalidateQueries({ queryKey: ['cargas'] }),
       clienteConsultas.invalidateQueries({ queryKey: ['cursos'] }),
+      clienteConsultas.invalidateQueries({ queryKey: ['dashboard'] }),
     ])
     setResumen(resultados)
   }
