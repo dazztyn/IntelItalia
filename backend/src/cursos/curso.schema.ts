@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { NIVELES, nombreCurso } from './niveles';
 import type { Nivel } from './niveles';
 
@@ -25,7 +25,10 @@ export class Curso {
   @Prop({ required: true })
   nombre: string;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Asignatura' }], default: [] })
+  @Prop({
+    type: [{ type: SchemaTypes.ObjectId, ref: 'Asignatura' }],
+    default: [],
+  })
   asignaturaIds: Types.ObjectId[];
 }
 

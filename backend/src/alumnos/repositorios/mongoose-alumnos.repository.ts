@@ -18,6 +18,10 @@ export class MongooseAlumnosRepository extends AlumnosRepository {
     return this.alumnoModel.create(datos);
   }
 
+  guardar(alumno: AlumnoDocument): Promise<AlumnoDocument> {
+    return alumno.save();
+  }
+
   buscarPorId(id: Types.ObjectId): Promise<AlumnoDocument | null> {
     return this.alumnoModel.findById(id).exec();
   }

@@ -5,47 +5,115 @@ import { ErrorApi } from '../api/cliente'
 import type { Curso } from '../api/types'
 import { ModalResultadoCarga } from '../components/carga/modalResultadoCarga'
 import { PestanasCarga } from '../components/carga/pestanasCarga'
+import { SelectorPeriodo } from '../components/carga/selectorPeriodo'
 import { TarjetaCurso } from '../components/carga/tarjetasCurso'
-import { filasPorResolver, type EstadoArchivo, type ResumenCurso } from '../components/carga/tipos'
-import { NOMBRE_AREA, TIPOS_CARGA } from '../datos/tiposCarga'
+import {
+  filasPorResolver,
+  type EstadoArchivo,
+  type EstadoPestana,
+  type ResumenCurso,
+} from '../components/carga/tipos'
+import {
+  anioEscolarPorDefecto,
+  aniosDisponibles,
+  NOMBRE_AREA,
+  nombreMes,
+  TIPOS_CARGA,
+  type TipoCarga,
+} from '../datos/tiposCarga'
 import { useCargas, useCursos } from '../hooks/consultas'
+import { FlechaGuardar } from '../components/carga/flechaGuardar'
+import { useEnPantalla } from '../hooks/useEnPantalla'
 
 const PENDIENTE: EstadoArchivo = { tipo: 'pendiente' }
 const TAMANO_MAXIMO = 5 * 1024 * 1024 // el mismo límite que el backend
 const DUDOSAS: EstadoFila[] = ['ambiguo', 'noEncontrado']
+const ANIOS = aniosDisponibles()
+
+/** Estados en que el curso ya tiene sus datos en el sistema. */
+const SUBIDOS: EstadoArchivo['tipo'][] = ['guardado', 'previo']
+/** Estados en que el curso tiene archivo (por guardar o ya guardado). */
+const CON_ARCHIVO: EstadoArchivo['tipo'][] = ['listo', 'guardado', 'previo']
+
+// ⏳ Decisión del equipo pendiente:
+// - true: "Guardar" se habilita solo cuando todos los cursos tienen archivo (diseño original).
+// - false: basta con un archivo listo, porque los archivos no llegan de todos los cursos a la vez.
+// En ambos casos, toda fila dudosa debe tener una decisión antes de guardar.
+const EXIGIR_TODOS_LOS_CURSOS = false
 
 function mensajeDeError(error: unknown, porDefecto: string): string {
-  // El backend responde en español ("No existe el curso…", "Solo se aceptan archivos .xlsx").
+  // El backend responde en español ("No existe el curso…", "Solo se aceptan archivos .pdf").
   return error instanceof ErrorApi ? error.message : porDefecto
+}
+
+/** Qué se envía como `momento`: el DIA lo necesita; la asistencia lo trae en el archivo. */
+function momentoParaEnviar(tipo: TipoCarga, periodo: string | null): string | null {
+  return tipo.periodo?.tipo === 'momento' ? periodo : null
 }
 
 export function CargaEvaluaciones() {
   const clienteConsultas = useQueryClient()
-  const cursos = useCursos()
+  const [anio, setAnio] = useState(anioEscolarPorDefecto)
+  const cursos = useCursos(anio)
   const cargas = useCargas()
   const [tipoId, setTipoId] = useState(TIPOS_CARGA[0].id)
-  const [momento, setMomento] = useState('diagnostico')
+  // Período elegido por pestaña y año ("asistencia-2026" → "2026-09").
+  const [periodos, setPeriodos] = useState<Record<string, string>>({})
+  // Archivos por pestaña, año y período: cambiar cualquiera de los tres no pierde lo elegido.
   const [archivos, setArchivos] = useState<Record<string, Record<string, EstadoArchivo>>>({})
   const [guardando, setGuardando] = useState(false)
   const [resumen, setResumen] = useState<ResumenCurso[] | null>(null)
+  const botonGuardar = useEnPantalla<HTMLButtonElement>()
 
+  function irAlSiguientePaso() {
+    const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const pendiente = document.querySelector<HTMLElement>('[data-por-resolver]')
+    const boton = botonGuardar.ref.current
+    const destino = !puedeGuardar && pendiente ? pendiente : boton
+    destino?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'center' })
+    const enfocable = destino === boton ? boton : destino?.querySelector('select')
+    enfocable?.focus({ preventScroll: true })
+  }
   const tipo = TIPOS_CARGA.find((t) => t.id === tipoId) ?? TIPOS_CARGA[0]
-  const clave = `${tipo.id}-${momento}`
-  const cursosDelTipo = (cursos.data ?? []).filter((curso) => tipo.niveles.includes(curso.nivel))
-  function estadoDe(cursoId: string): EstadoArchivo {
-    const local = archivos[clave]?.[cursoId]
+  const periodoDe = (t: TipoCarga) => periodos[`${t.id}-${anio}`] ?? t.periodo?.porDefecto(anio) ?? null
+  const claveDe = (t: TipoCarga) => `${t.id}-${anio}-${periodoDe(t) ?? ''}`
+  const periodo = periodoDe(tipo)
+  const clave = claveDe(tipo)
+
+  function cursosDe(t: TipoCarga): Curso[] {
+    return (cursos.data ?? []).filter((curso) => t.niveles.includes(curso.nivel))
+  }
+
+  function estadoDe(t: TipoCarga, cursoId: string): EstadoArchivo {
+    const local = archivos[claveDe(t)]?.[cursoId]
     if (local) return local
     // Lo guardado antes (otra visita a la página). La lista viene de la más nueva a la más
     // vieja, así que la primera que coincide es la vigente. El cursoId ya fija el año.
+    // El backend guarda `area: null` en la asistencia, y la pestaña no tiene área
+    // (undefined): `?? null` iguala los dos casos. Una carga fallida no guardó nada.
+    const periodoTab = periodoDe(t)
     const previa = cargas.data?.find(
       (carga) =>
         carga.cursoId === cursoId &&
-        carga.fuente === tipo.fuente &&
-        carga.area === tipo.area &&
-        carga.momento === momento,
+        carga.fuente === t.fuente &&
+        (carga.area ?? null) === (t.area ?? null) &&
+        carga.momento === periodoTab &&
+        carga.estado !== 'fallida',
     )
-    return previa ? { tipo: 'guardado', resultado: previa } : PENDIENTE
+    return previa ? { tipo: 'previo', carga: previa } : PENDIENTE
   }
+
+  const cursosDelTipo = cursosDe(tipo)
+
+  const estadosPestanas: Record<string, EstadoPestana | undefined> = Object.fromEntries(
+    TIPOS_CARGA.map((t) => {
+      if (!t.fuente || cursos.isPending || cargas.isPending) return [t.id, undefined]
+      const lista = cursosDe(t)
+      const completo =
+        lista.length > 0 && lista.every((curso) => SUBIDOS.includes(estadoDe(t, curso.id).tipo))
+      return [t.id, completo ? 'completo' : 'pendiente']
+    }),
+  )
 
   function fijar(claveTab: string, cursoId: string, estado: EstadoArchivo) {
     setArchivos((previos) => ({
@@ -58,8 +126,12 @@ export function CargaEvaluaciones() {
     if (!tipo.fuente) return
     const claveTab = clave
 
-    if (!/\.xlsx$/i.test(archivo.name)) {
-      fijar(claveTab, curso.id, { tipo: 'invalido', archivo, mensaje: 'Solo se aceptan archivos .xlsx' })
+    if (!archivo.name.toLowerCase().endsWith(tipo.extension)) {
+      fijar(claveTab, curso.id, {
+        tipo: 'invalido',
+        archivo,
+        mensaje: `Solo se aceptan archivos ${tipo.extension}`,
+      })
       return
     }
     if (archivo.size > TAMANO_MAXIMO) {
@@ -71,14 +143,24 @@ export function CargaEvaluaciones() {
 
     let siguiente: EstadoArchivo
     try {
-      const vista = await previsualizarCarga(archivo, tipo.fuente, momento)
-      if (vista.curso.id !== curso.id) {
+      const vista = await previsualizarCarga(archivo, tipo.fuente, momentoParaEnviar(tipo, periodo))
+      // El año va primero: con otro año, el backend asigna el archivo al curso de ese año
+      // y la comparación de curso daría un mensaje confuso ("es de 3° Básico").
+      if (vista.anio !== anio) {
+        siguiente = { tipo: 'invalido', archivo, mensaje: `Este archivo es de ${vista.anio}, no de ${anio}` }
+      } else if (vista.curso.id !== curso.id) {
         siguiente = { tipo: 'invalido', archivo, mensaje: `Este archivo es de ${vista.curso.nombre}` }
       } else if (tipo.area && vista.area !== tipo.area) {
         siguiente = {
           tipo: 'invalido',
           archivo,
-          mensaje: `Este archivo es de ${NOMBRE_AREA[vista.area]}, no de ${NOMBRE_AREA[tipo.area]}`,
+          mensaje: `Este archivo es de ${vista.area ? NOMBRE_AREA[vista.area] : 'otra prueba'}, no de ${NOMBRE_AREA[tipo.area]}`,
+        }
+      } else if (tipo.periodo?.tipo === 'mes' && periodo !== null && vista.momento !== periodo) {
+        siguiente = {
+          tipo: 'invalido',
+          archivo,
+          mensaje: `Este archivo es de ${nombreMes(vista.momento)}, no de ${nombreMes(periodo)}`,
         }
       } else {
         siguiente = {
@@ -106,7 +188,7 @@ export function CargaEvaluaciones() {
   }
 
   function resolver(cursoId: string, fila: number, alumnoId: string | null) {
-    const estado = estadoDe(cursoId)
+    const estado = estadoDe(tipo, cursoId)
     if (estado.tipo !== 'listo') return
     fijar(clave, cursoId, {
       ...estado,
@@ -114,24 +196,28 @@ export function CargaEvaluaciones() {
     })
   }
 
-  const listos = cursosDelTipo.filter((curso) => estadoDe(curso.id).tipo === 'listo')
-  // No hace falta un archivo por curso: el DIA no llega de todos los cursos a la vez.
-  // Sí, decidir cada fila dudosa: nada se descarta sin que el usuario lo elija.
+  const listos = cursosDelTipo.filter((curso) => estadoDe(tipo, curso.id).tipo === 'listo')
+  const subidos = cursosDelTipo.filter((curso) => SUBIDOS.includes(estadoDe(tipo, curso.id).tipo))
+  const conArchivo = cursosDelTipo.filter((curso) => CON_ARCHIVO.includes(estadoDe(tipo, curso.id).tipo))
+  // Nada se descarta sin que el usuario lo elija: cada fila dudosa necesita una decisión.
   const todoResuelto = listos.every((curso) => {
-    const estado = estadoDe(curso.id)
+    const estado = estadoDe(tipo, curso.id)
     return estado.tipo === 'listo' && filasPorResolver(estado) === 0
   })
-  const puedeGuardar = tipo.fuente !== null && listos.length > 0 && todoResuelto && !guardando
+  const cursosCubiertos = !EXIGIR_TODOS_LOS_CURSOS || conArchivo.length === cursosDelTipo.length
+  const puedeGuardar =
+    tipo.fuente !== null && listos.length > 0 && todoResuelto && cursosCubiertos && !guardando
 
   async function guardar() {
     if (!tipo.fuente) return
     const claveTab = clave
+    const momento = momentoParaEnviar(tipo, periodo)
     setGuardando(true)
     const resultados: ResumenCurso[] = []
 
     // Uno por uno: el informe sale en orden y el servidor no recibe todo de golpe.
     for (const curso of listos) {
-      const estado = estadoDe(curso.id)
+      const estado = estadoDe(tipo, curso.id)
       if (estado.tipo !== 'listo') continue
       try {
         const resultado = await confirmarCarga(estado.archivo, tipo.fuente, momento, estado.resoluciones)
@@ -146,7 +232,7 @@ export function CargaEvaluaciones() {
 
     setGuardando(false)
     // Las fichas en memoria no se refrescan solas: así muestran los resultados nuevos.
-    // Las cargas, para que las tarjetas sigan en "Guardado" al volver a esta página.
+    // Las cargas, para que las tarjetas, el selector y las pestañas reflejen lo guardado.
     await Promise.all([
       clienteConsultas.invalidateQueries({ queryKey: ['alumnos'] }),
       clienteConsultas.invalidateQueries({ queryKey: ['cargas'] }),
@@ -157,7 +243,7 @@ export function CargaEvaluaciones() {
   function contenidoPanel() {
     if (!tipo.fuente) {
       return (
-        <div className="flex h-full min-h-72 flex-col items-center justify-center text-center text-tinta/60 dark:text-italia-blanco/60">
+        <div className="flex h-full min-h-72 flex-col items-center justify-center text-center text-secundario">
           <p className="text-lg font-semibold">{tipo.etiqueta}: próximamente</p>
           <p className="mt-1 max-w-sm text-sm">
             Esta carga se habilita cuando el sistema reciba el formato real del archivo.
@@ -165,35 +251,38 @@ export function CargaEvaluaciones() {
         </div>
       )
     }
-    if (cursos.isPending) return <p className="text-sm text-tinta/60">Cargando cursos…</p>
-    if (cursos.isError) return <p className="text-sm text-tinta/60">No pudimos cargar los cursos.</p>
+    if (cursos.isPending) return <p className="text-sm text-secundario">Cargando cursos…</p>
+    if (cursos.isError) return <p className="text-sm text-secundario">No pudimos cargar los cursos.</p>
+    if (cursos.data.length === 0) {
+      return <p className="text-sm text-secundario">No hay cursos creados para {anio}.</p>
+    }
     if (cursosDelTipo.length === 0) {
-      return <p className="text-sm text-tinta/60">No hay cursos de los niveles en que se aplica esta evaluación.</p>
+      return (
+        <p className="text-sm text-secundario">
+          No hay cursos de los niveles en que se aplica esta carga.
+        </p>
+      )
     }
 
     return (
       <>
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold">{tipo.etiqueta}</h2>
-            <p className="text-sm text-tinta/60 dark:text-italia-blanco/60">{tipo.descripcion}</p>
+            <p className="text-sm text-secundario">{tipo.descripcion}</p>
           </div>
-          {tipo.momentos && (
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Momento
-              <select
-                value={momento}
-                onChange={(evento) => setMomento(evento.target.value)}
-                disabled={guardando}
-                className="rounded-md border border-tinta/20 bg-white px-3 py-2 dark:border-white/20 dark:bg-noche"
-              >
-                {tipo.momentos.map((opcion) => (
-                  <option key={opcion.valor} value={opcion.valor}>
-                    {opcion.etiqueta}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {tipo.periodo && periodo && (
+            <SelectorPeriodo
+              etiqueta={tipo.periodo.etiqueta}
+              opciones={tipo.periodo.opciones(anio)}
+              valor={periodo}
+              alCambiar={(valor) =>
+                setPeriodos((previos) => ({ ...previos, [`${tipo.id}-${anio}`]: valor }))
+              }
+              completos={subidos.length}
+              total={cursosDelTipo.length}
+              deshabilitado={guardando}
+            />
           )}
         </div>
 
@@ -202,7 +291,8 @@ export function CargaEvaluaciones() {
             <TarjetaCurso
               key={curso.id}
               curso={curso}
-              estado={estadoDe(curso.id)}
+              estado={estadoDe(tipo, curso.id)}
+              extension={tipo.extension}
               deshabilitada={guardando}
               alElegirArchivo={(archivo) => void elegirArchivo(curso, archivo)}
               alResolver={(fila, alumnoId) => resolver(curso.id, fila, alumnoId)}
@@ -213,20 +303,38 @@ export function CargaEvaluaciones() {
     )
   }
 
-  const conArchivo = cursosDelTipo.filter((curso) =>
-    ['listo', 'guardado'].includes(estadoDe(curso.id).tipo),
-  ).length
-
   return (
     <div className="mx-auto max-w-5xl">
-      <h1 className="text-2xl font-semibold">Carga de evaluaciones y asistencia</h1>
-      <p className="text-sm text-tinta/60 dark:text-italia-blanco/60">
-        Elige el tipo de carga y sube un archivo por curso.
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Carga de evaluaciones y asistencia</h1>
+          <p className="text-sm text-secundario">Elige el tipo de carga y sube un archivo por curso.</p>
+        </div>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Año escolar
+          <select
+            value={anio}
+            onChange={(evento) => setAnio(Number(evento.target.value))}
+            disabled={guardando}
+            className="rounded-md border border-tinta/20 bg-white px-3 py-2 dark:border-white/20 dark:bg-noche"
+          >
+            {ANIOS.map((opcion) => (
+              <option key={opcion} value={opcion}>
+                {opcion}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
-      <div className="mt-4 rounded-2xl bg-linear-to-br from-italia-verde to-green-900 p-4 shadow-lg md:p-6">
+      <div className="mt-4 rounded-2xl bg-linear-to-br from-verde-fondo to-green-900 p-4 shadow-lg md:p-6">
         <div className="flex flex-col md:flex-row">
-          <PestanasCarga tipos={TIPOS_CARGA} activo={tipo.id} alElegir={setTipoId} />
+          <PestanasCarga
+            tipos={TIPOS_CARGA}
+            activo={tipo.id}
+            estados={estadosPestanas}
+            alElegir={setTipoId}
+          />
 
           <section
             id="panel-carga"
@@ -239,17 +347,18 @@ export function CargaEvaluaciones() {
 
         <div className="mt-4 flex flex-wrap items-center justify-end gap-4">
           {tipo.fuente && cursosDelTipo.length > 0 && (
-            <p className="text-sm text-white/80">
-              {conArchivo} de {cursosDelTipo.length} cursos con archivo
+            <p className="text-sm text-white/90">
+              {conArchivo.length} de {cursosDelTipo.length} cursos con archivo
             </p>
           )}
           <button
             type="button"
+            ref={botonGuardar.ref}
             onClick={() => void guardar()}
             disabled={!puedeGuardar}
             className={`rounded-md px-6 py-2.5 font-semibold transition-colors ${
               puedeGuardar
-                ? 'bg-white text-italia-verde hover:bg-italia-blanco'
+                ? 'bg-white text-verde-texto hover:bg-italia-blanco'
                 : 'cursor-not-allowed bg-white/25 text-white/60'
             }`}
           >
@@ -257,7 +366,9 @@ export function CargaEvaluaciones() {
           </button>
         </div>
       </div>
-
+            {listos.length > 0 && !guardando && !botonGuardar.visible && (
+        <FlechaGuardar porResolver={!todoResuelto} alClic={irAlSiguientePaso} />
+      )}
       <ModalResultadoCarga resumen={resumen} alCerrar={() => setResumen(null)} />
     </div>
   )

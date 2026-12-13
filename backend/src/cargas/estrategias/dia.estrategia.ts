@@ -13,21 +13,25 @@ import {
   FilaExtraida,
 } from './estrategia-carga.interface';
 import { DatosDia, MetaDia } from '../interfaces/estrategia-dia.interface';
-import { FilaVistaPrevia } from '../interfaces/vista-previa.interface';
+import { DatosFilaVistaPrevia } from '../interfaces/vista-previa.interface';
 import { FormatoInvalidoError, parsearDia } from '../parsers/dia.parser';
+import { AliasNombresRepository } from '../repositorios/alias-nombres.repository';
 import { FuenteCarga } from '../schemas/carga.schema';
 import { ProcesadorCargaBase } from './procesador-carga.base';
 
 @Injectable()
 export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
   readonly fuente: FuenteCarga = 'dia';
+  readonly permiso = 'cargas.evaluaciones' as const;
+  readonly extension = '.xlsx';
 
   constructor(
     cursosService: CursosService,
     alumnosService: AlumnosService,
+    aliasRepo: AliasNombresRepository,
     private readonly evaluacionesService: EvaluacionesService,
   ) {
-    super(cursosService, alumnosService);
+    super(cursosService, alumnosService, aliasRepo);
   }
 
   protected async parsear(
@@ -36,7 +40,8 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
   ): Promise<DatosParseados<DatosDia, MetaDia>> {
     const tipo = await this.evaluacionesService.buscarTipoPorCodigo('DIA');
     if (!tipo) throw new Error('Falta el tipo de evaluación DIA');
-    if (!tipo.momentos.includes(dto.momento)) {
+    const momento = dto.momento;
+    if (!momento || !tipo.momentos.includes(momento)) {
       throw new BadRequestException(
         `momento inválido; usar: ${tipo.momentos.join(', ')}`,
       );
@@ -62,11 +67,12 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
         nivel: dia.nivel,
         letra: dia.letra,
         area: dia.area,
+        momento,
         ejes: dia.ejes,
         filas,
         meta: {
           tipoId: tipo._id,
-          momento: dto.momento,
+          momento,
           area: dia.area,
         },
       };
@@ -78,10 +84,12 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
     }
   }
 
-  protected armarDatosVistaPrevia(
-    datos: DatosDia,
-  ): Pick<FilaVistaPrevia, 'porcentajesPorEje' | 'porcentajeLogro'> {
+  protected armarDatosVistaPrevia(datos: DatosDia): DatosFilaVistaPrevia {
     return {
+      resultados: datos.porcentajesPorEje && {
+        porcentajesPorEje: datos.porcentajesPorEje,
+        porcentajeLogro: datos.porcentajeLogro,
+      },
       porcentajesPorEje: datos.porcentajesPorEje,
       porcentajeLogro: datos.porcentajeLogro,
     };

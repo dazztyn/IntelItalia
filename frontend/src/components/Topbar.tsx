@@ -18,7 +18,13 @@ export function Topbar() {
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-tinta bg-italia-blanco px-4 dark:border-emerald-800 dark:bg-noche">
-      <Sidebar abierto={menuAbierto} alCerrar={() => setMenuAbierto(false)} />
+      <Sidebar
+        abierto={menuAbierto}
+        alCerrar={() => setMenuAbierto(false)}
+        alAlternar={() => setMenuAbierto((abierto) => !abierto)}
+      />
+
+      {/* Por encima de la sidebar: al abrirla, el botón y el logo quedan dentro de ella, en blanco. */}
       <div className="relative z-30 flex items-center gap-3">
         <button
           type="button"
@@ -26,10 +32,10 @@ export function Topbar() {
           aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
           aria-expanded={menuAbierto}
           aria-controls="menu-lateral"
-          className={`flex h-10 w-10 flex-col items-center justify-center gap-1.5 rounded-md transition-colors ${
+          className={`flex h-10 w-10 flex-col items-center justify-center gap-1.5 rounded-md ${
             menuAbierto
-              ? 'text-white hover:bg-white/10'
-              : 'text-tinta hover:bg-tinta/5 dark:text-italia-blanco dark:hover:bg-white/10'
+              ? 'text-white hover:bg-white/20'
+              : 'text-tinta hover:bg-tinta/15 dark:text-italia-blanco dark:hover:bg-white/20'
           }`}
         >
           <span
@@ -62,9 +68,9 @@ export function Topbar() {
                 type="button"
                 onClick={() => cambiarVista(pestana.vista)}
                 aria-pressed={activa}
-                className={`relative whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded after:bg-italia-verde after:transition-transform after:duration-300 ${
+                className={`relative whitespace-nowrap px-3 py-2 text-sm font-medium after:absolute after:inset-x-3 after:-bottom-0.5 after:h-0.5 after:rounded after:bg-italia-verde after:transition-transform after:duration-300 ${
                   activa
-                    ? 'text-italia-verde after:scale-x-100 dark:text-emerald-400'
+                    ? 'text-verde-texto after:scale-x-100 dark:text-emerald-400'
                     : 'text-tinta/70 after:scale-x-0 hover:text-tinta dark:text-italia-blanco/70 dark:hover:text-italia-blanco'
                 }`}
               >
@@ -77,10 +83,11 @@ export function Topbar() {
       <button
         type="button"
         onClick={() => setConfirmandoSalida(true)}
-        className="rounded-md px-3 py-2 text-sm font-semibold text-italia-rojo transition-colors hover:bg-italia-rojo/10 dark:text-red-400 dark:hover:bg-red-400/10"
+        className="rounded-md px-3 py-2 text-sm font-semibold text-italia-rojo hover:bg-italia-rojo/15 dark:text-red-400 dark:hover:bg-red-400/15"
       >
         Cerrar sesión
       </button>
+
       <ModalCerrarSesion abierto={confirmandoSalida} alCerrar={() => setConfirmandoSalida(false)} />
     </header>
   )

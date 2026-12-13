@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type UsuarioDocument = HydratedDocument<Usuario>;
 
@@ -20,7 +20,7 @@ export class Usuario {
   rol: string;
 
   /** Cursos asignados; se usan cuando el rol tiene `alcance: "cursosAsignados"`. */
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'Curso' }], default: [] })
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'Curso' }], default: [] })
   cursoIds: Types.ObjectId[];
 
   @Prop({ default: true })

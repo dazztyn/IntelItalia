@@ -9,7 +9,7 @@ export interface DatosCrearCarga {
   cursoId: Types.ObjectId;
   anio: number;
   momento: string;
-  area: string;
+  area: string | null;
   estado: EstadoCarga;
   filasTotales: number;
   filasOk: number;

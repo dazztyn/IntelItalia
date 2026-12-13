@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import type { UsuarioAutorizado } from '../../comun/autorizacion';
 import { Nivel } from '../../cursos/niveles';
+import type { Permiso } from '../../usuarios/permisos';
 import { CargaDto } from '../dto/carga.dto';
 import { ErrorFila, FuenteCarga } from '../schemas/carga.schema';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
@@ -19,7 +20,10 @@ export interface DatosParseados<TDatos = unknown, TMeta = unknown> {
   anio: number;
   nivel: Nivel;
   letra: string | null;
-  area: 'lenguaje' | 'matematica';
+  /** `null` en las fuentes sin área (asistencia). */
+  area: 'lenguaje' | 'matematica' | null;
+  /** El que eligió el usuario (DIA) o el que trae el archivo (asistencia: "2026-09"). */
+  momento: string;
   ejes: string[];
   filas: FilaExtraida<TDatos>[];
   meta: TMeta;
@@ -34,7 +38,7 @@ export interface ResultadoProcesamientoCarga {
   cursoId: Types.ObjectId;
   anio: number;
   momento: string;
-  area: string;
+  area: string | null;
   filasTotales: number;
   filasOk: number;
   errores: ErrorFila[];
@@ -42,6 +46,10 @@ export interface ResultadoProcesamientoCarga {
 
 export interface EstrategiaCarga {
   readonly fuente: FuenteCarga;
+  /** Permiso que necesita quien carga esta fuente (lo revisa CargasService). */
+  readonly permiso: Permiso;
+  /** Extensión del archivo que acepta la fuente, p. ej. '.xlsx'. */
+  readonly extension: string;
 
   previsualizar(
     archivo: ArchivoSubido,

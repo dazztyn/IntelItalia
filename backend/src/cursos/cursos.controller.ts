@@ -8,10 +8,14 @@ import {
   ParseIntPipe,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import type { Request } from 'express';
 import { Types } from 'mongoose';
 import { AlumnosService } from '../alumnos/alumnos.service';
+import { IngresarAlumnoDto } from '../alumnos/dto/ingresar-alumno.dto';
+import { resumenAlumno } from '../alumnos/resumen-alumno';
 import {
   RequierePermisos,
   UsuarioActual,
@@ -82,14 +86,30 @@ export class CursosController {
       curso._id,
       curso.anio,
     );
-    // Mapeo explícito: nunca se envían `pie`, `nombreNormalizado` ni `matriculas`.
-    return alumnos.map((alumno) => ({
-      id: alumno._id,
-      rut: alumno.rut,
-      ipe: alumno.ipe,
-      nombres: alumno.nombres,
-      apellidoPaterno: alumno.apellidoPaterno,
-      apellidoMaterno: alumno.apellidoMaterno,
-    }));
+    return alumnos.map(resumenAlumno);
+  }
+
+  /** Ingreso manual de un alumno al curso (p. ej. si llega a mitad de semestre). */
+  @Post(':id/alumnos')
+  @RequierePermisos('alumnos.gestionar')
+  async ingresarAlumno(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Body() dto: IngresarAlumnoDto,
+    @UsuarioActual() usuario: UsuarioAutorizado,
+    @Req() peticion: Request,
+  ) {
+    // Antes de buscar el curso, para no revelar qué ids existen.
+    if (!tieneAccesoACurso(usuario, id)) throw new ForbiddenException();
+
+    const curso = await this.cursosService.buscarPorId(id);
+    if (!curso) throw new NotFoundException('El curso no existe');
+
+    const { alumno, existente } = await this.alumnosService.ingresarEnCurso(
+      curso,
+      dto,
+      usuario,
+      peticion.ip || 'desconocida',
+    );
+    return { ...resumenAlumno(alumno), existente };
   }
 }
