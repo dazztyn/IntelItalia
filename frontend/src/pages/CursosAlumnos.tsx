@@ -91,7 +91,7 @@ export function CursosAlumnos() {
         <div>
           <h1 className="text-2xl font-semibold">Cursos y alumnos</h1>
           <p className="text-sm text-secundario">
-            Agrega a mano a los alumnos que lleguen durante el año. La nómina completa se cargará desde Mi Aula.
+            Sube la nómina del SIGE de cada curso o agrega alumnos a mano.
           </p>
         </div>
         <label className="flex flex-col gap-1 text-sm font-medium">

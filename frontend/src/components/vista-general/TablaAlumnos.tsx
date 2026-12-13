@@ -165,8 +165,6 @@ export function TablaAlumnos() {
     )
   }
 
-  const periodo = resumen.data?.alumnos.find((alumno) => alumno.periodoAsistencia)?.periodoAsistencia ?? null
-
   return (
     <div className="mx-auto max-w-6xl">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
