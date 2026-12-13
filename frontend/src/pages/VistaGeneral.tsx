@@ -9,7 +9,7 @@ export function VistaGeneral() {
   const enDashboard = vista === 'dashboard'
 
   return (
-    <div className="grid overflow-x-hidden">
+    <div className="grid overflow-x-clip">
       <section
         aria-label="Listado de alumnos"
         inert={enDashboard}

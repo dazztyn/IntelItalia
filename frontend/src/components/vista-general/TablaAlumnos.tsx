@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { FilaResumenCurso } from '../../api/types'
+import type { FilaResumenCurso, PromedioArea } from '../../api/types'
 import { useCursos, useResumenCurso } from '../../hooks/consultas'
 import { useSesion } from '../../hooks/useSession'
-import { formatoPorcentaje, formatoRut } from '../../utils/format'
-import { aparienciaSemaforo, CATEGORIAS_ASISTENCIA, riesgo, SEMAFOROS } from '../../utils/semaforo'
-import { ResumenSemaforo } from './ResumenSemaforo'
+import { formatoNota, formatoPorcentaje, formatoRut } from '../../utils/format'
+import { aparienciaSemaforo, CATEGORIAS_ASISTENCIA, riesgo, SEMAFOROS, SIN_DATOS } from '../../utils/semaforo'
+import { ResumenCurso } from './ResumenCurso'
 
 type Orden = 'lista' | 'riesgo'
 
@@ -24,24 +24,33 @@ function identificacion(alumno: FilaResumenCurso): string {
   return '—'
 }
 
+/** Asistencia: "Grave (71 %)", pintada con el color de su categoría. */
 function CeldaAsistencia({ alumno }: { alumno: FilaResumenCurso }) {
-  if (alumno.porcentajeAsistencia === null) {
-    return <span className="text-secundario">—</span>
-  }
   const categoria = alumno.categoriaAsistencia ? CATEGORIAS_ASISTENCIA[alumno.categoriaAsistencia] : null
-  const barra = categoria ? SEMAFOROS[categoria.semaforo].barra : 'bg-slate-300'
-
+  if (alumno.porcentajeAsistencia === null || !categoria) {
+    return <td className={`px-4 py-3 ${SIN_DATOS.celda}`}>Sin datos</td>
+  }
   return (
-    <span className="inline-flex items-center justify-end gap-2" title={categoria?.etiqueta}>
-      <span className="tabular-nums">{formatoPorcentaje(alumno.porcentajeAsistencia)}</span>
-      <span aria-hidden="true" className="h-1.5 w-12 overflow-hidden rounded-full bg-tinta/10 dark:bg-white/10">
-        <span
-          className={`block h-full rounded-full ${barra}`}
-          style={{ width: `${Math.min(100, alumno.porcentajeAsistencia)}%` }}
-        />
-      </span>
-      {categoria && <span className="sr-only">{categoria.etiqueta}</span>}
-    </span>
+    <td
+      className={`whitespace-nowrap px-4 py-3 font-medium ${SEMAFOROS[categoria.semaforo].celda}`}
+      title={categoria.etiqueta}
+    >
+      {categoria.corta} <span className="tabular-nums">({formatoPorcentaje(alumno.porcentajeAsistencia)})</span>
+    </td>
+  )
+}
+
+/** Promedio de un área, pintado con el color que calculó el backend. */
+function CeldaPromedio({ area }: { area: PromedioArea | undefined }) {
+  if (!area || area.promedio === null) {
+    return <td className={`px-4 py-3 text-right ${SIN_DATOS.celda}`}>Sin notas</td>
+  }
+  const apariencia = aparienciaSemaforo(area.semaforo)
+  return (
+    <td className={`px-4 py-3 text-right font-semibold tabular-nums ${apariencia.celda}`} title={apariencia.etiqueta}>
+      {formatoNota(area.promedio)}
+      {area.semaforo && <span className="sr-only">, {apariencia.etiqueta}</span>}
+    </td>
   )
 }
 
@@ -52,7 +61,7 @@ export function TablaAlumnos() {
   const cursos = useCursos()
   const cursoId = parametros.get('curso') ?? cursos.data?.[0]?.id ?? null
   const resumen = useResumenCurso(cursoId)
-  // El backend manda el semáforo y el conteo solo con alertas.ver.
+  // El backend manda semáforo, alertas y conteo solo con alertas.ver.
   const verAlertas = resumen.data?.conteo !== undefined
 
   function elegirCurso(id: string) {
@@ -82,56 +91,72 @@ export function TablaAlumnos() {
     if (resumen.isError) return <Aviso>No pudimos cargar los alumnos de este curso.</Aviso>
     if (resumen.data.alumnos.length === 0) return <Aviso>Este curso no tiene alumnos matriculados.</Aviso>
 
-    // El N° de lista se calcula antes de ordenar: cada alumno conserva el suyo.
-    const filas = resumen.data.alumnos.map((alumno, indice) => ({ alumno, numero: indice + 1 }))
+    const filas = [...resumen.data.alumnos]
     if (orden === 'riesgo') {
       filas.sort(
         (a, b) =>
-          riesgo(b.alumno.semaforo) - riesgo(a.alumno.semaforo) ||
-          (a.alumno.porcentajeAsistencia ?? 101) - (b.alumno.porcentajeAsistencia ?? 101),
+          riesgo(b.semaforo) - riesgo(a.semaforo) ||
+          (b.alertasActivas ?? 0) - (a.alertasActivas ?? 0) ||
+          (a.porcentajeAsistencia ?? 101) - (b.porcentajeAsistencia ?? 101),
       )
     }
 
     return (
       <table className="w-full text-left text-sm">
-        <thead className="sticky top-0 z-10 bg-linear-to-br from-verde-fondo to-green-900 text-white">
+        <thead className="sticky top-16 z-10 bg-linear-to-br from-verde-fondo to-green-900 text-white">
           <tr>
-            <th scope="col" className="w-14 px-4 py-3 text-right font-semibold">N°</th>
+            {verAlertas && <th scope="col" className="w-20 px-4 py-3 text-center font-semibold">Alertas</th>}
             <th scope="col" className="px-4 py-3 font-semibold">Alumno</th>
             <th scope="col" className="px-4 py-3 font-semibold">RUT / IPE</th>
-            <th scope="col" className="px-4 py-3 text-right font-semibold">Asistencia</th>
-            {verAlertas && <th scope="col" className="px-4 py-3 font-semibold">Estado</th>}
+            <th scope="col" className="px-4 py-3 font-semibold">Asistencia</th>
+            <th scope="col" className="px-4 py-3 text-right font-semibold">Lenguaje</th>
+            <th scope="col" className="px-4 py-3 text-right font-semibold">Matemática</th>
+            <th scope="col" className="px-4 py-3">
+              <span className="sr-only">Perfil</span>
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-tinta/10 dark:divide-white/10">
-          {filas.map(({ alumno, numero }) => {
-            const estado = aparienciaSemaforo(alumno.semaforo ?? null)
+          {filas.map((alumno) => {
+            const general = aparienciaSemaforo(alumno.semaforo ?? null)
+            const cantidad = alumno.alertasActivas ?? 0
+            const nombre = nombreCompleto(alumno)
             return (
-              <tr key={alumno.id} className="hover:bg-italia-verde/5">
-                <td className="px-4 py-3 text-right tabular-nums text-secundario">{numero}</td>
-                <td className="px-4 py-3">
-                  <Link
-                    to={`/alumnos/${alumno.id}`}
-                    className="font-medium text-verde-texto hover:underline dark:text-emerald-400"
-                  >
-                    {nombreCompleto(alumno)}
-                  </Link>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 tabular-nums text-secundario">
-                  {identificacion(alumno)}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
-                  <CeldaAsistencia alumno={alumno} />
-                </td>
+              <tr key={alumno.id}>
                 {verAlertas && (
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${estado.insignia}`}
-                    >
-                      {estado.etiqueta}
+                  <td
+                    className={`px-4 py-3 text-center text-base font-bold tabular-nums ${general.celda}`}
+                    title={general.etiqueta}
+                  >
+                    {alumno.semaforo === null ? '—' : cantidad}
+                    <span className="sr-only">
+                      {alumno.semaforo === null
+                        ? 'Sin datos'
+                        : ` ${cantidad === 1 ? 'alerta' : 'alertas'}, ${general.etiqueta}`}
                     </span>
                   </td>
                 )}
+                <td className="px-4 py-3 font-medium">{nombre}</td>
+                <td className="whitespace-nowrap px-4 py-3 tabular-nums text-secundario">{identificacion(alumno)}</td>
+                <CeldaAsistencia alumno={alumno} />
+                <CeldaPromedio area={alumno.promedios?.lenguaje} />
+                <CeldaPromedio area={alumno.promedios?.matematica} />
+                <td className="px-4 py-2 text-right">
+                  <Link
+                    to={`/alumnos/${alumno.id}`}
+                    aria-label={`Ver perfil de ${nombre}`}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-verde-texto px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-verde-texto dark:bg-emerald-400 dark:text-noche dark:hover:bg-emerald-300"
+                  >
+                    Ver perfil
+                    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-3.5 w-3.5">
+                      <path
+                        fillRule="evenodd"
+                        d="M7.3 4.3a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4l-5 5a1 1 0 0 1-1.4-1.4L11.6 10 7.3 5.7a1 1 0 0 1 0-1.4Z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  </Link>
+                </td>
               </tr>
             )
           })}
@@ -143,11 +168,11 @@ export function TablaAlumnos() {
   const periodo = resumen.data?.alumnos.find((alumno) => alumno.periodoAsistencia)?.periodoAsistencia ?? null
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Listado de alumnos</h1>
-          <p className="text-sm text-secundario">Alumnos con matrícula activa en el curso</p>
+          <p className="text-sm text-secundario">Situación de cada alumno con matrícula activa en el curso</p>
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
@@ -157,7 +182,7 @@ export function TablaAlumnos() {
               <div className="inline-flex rounded-md border border-tinta/20 bg-white p-0.5 dark:border-white/20 dark:bg-noche">
                 {(
                   [
-                    ['lista', 'N° de lista'],
+                    ['lista', 'Por apellido'],
                     ['riesgo', 'Mayor riesgo'],
                   ] as const
                 ).map(([valor, texto]) => (
@@ -195,9 +220,9 @@ export function TablaAlumnos() {
         </div>
       </div>
 
-      {resumen.data?.conteo && <ResumenSemaforo conteo={resumen.data.conteo} periodo={periodo} />}
+      {resumen.data?.conteo && <ResumenCurso filas={resumen.data.alumnos} conteo={resumen.data.conteo} />}
 
-      <div className="max-h-[60svh] overflow-auto rounded-xl border border-tinta/10 bg-white shadow-sm dark:border-white/10 dark:bg-white/5">
+      <div className="overflow-clip rounded-xl border border-tinta/10 bg-white shadow-sm dark:border-white/10 dark:bg-white/5">
         {contenido()}
       </div>
     </div>

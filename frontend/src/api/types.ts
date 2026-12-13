@@ -84,8 +84,13 @@ export interface FilaResumenCurso extends AlumnoListado {
   /** Solo con alertas.ver. null = sin datos (nunca se muestra como verde). */
   semaforo?: Semaforo | null
   alertasActivas?: number
+  promedios?: { lenguaje: PromedioArea; matematica: PromedioArea }
 }
-
+/** Promedio de un área con el color que calcula el backend según reglasAlerta. */
+export interface PromedioArea {
+  promedio: number | null
+  semaforo: Semaforo | null
+}
 export type ConteoSemaforo = Record<Semaforo | 'sinDatos', number>
 
 export interface ResumenCurso {
