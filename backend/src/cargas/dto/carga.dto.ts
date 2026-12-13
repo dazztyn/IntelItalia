@@ -1,4 +1,13 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 import { FUENTES_CARGA, type FuenteCarga } from '../schemas/carga.schema';
 
 // Campos de texto del formulario multipart; el archivo llega aparte (`archivo`).
@@ -7,13 +16,25 @@ export class CargaDto {
   fuente!: FuenteCarga;
 
   /**
-   * DIA: diagnostico | monitoreo | cierre (el archivo no lo trae; lo valida la
-   * estrategia). La asistencia no lo usa: el mes viene en el archivo.
+   * DIA: diagnostico | monitoreo | cierre (el archivo no lo trae). Letrapps:
+   * medicion1… (se compara con la del archivo). Lo valida cada estrategia. La
+   * asistencia no lo usa: el mes viene en el archivo.
    */
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   momento?: string;
+
+  /**
+   * Solo Letrapps, que no trae el año en el archivo. El DIA lo saca de la fecha de
+   * descarga y la asistencia, del encabezado: ambas lo ignoran.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  anio?: number;
 }
 
 export class ConfirmarCargaDto extends CargaDto {

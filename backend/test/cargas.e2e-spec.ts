@@ -20,6 +20,7 @@ import { SemillaService } from './../src/semilla/semilla.service';
 import { UsuariosService } from './../src/usuarios/usuarios.service';
 import { crearDiaFicticio } from './../src/semilla/dia-ficticio';
 import { crearAsistenciaFicticia } from './../src/semilla/asistencia-ficticia';
+import { crearLetrappsFicticio } from './../src/semilla/letrapps-ficticio';
 
 interface Fila {
   fila: number;
@@ -582,6 +583,141 @@ describe('Carga del DIA (e2e)', () => {
         .get(UsuariosService)
         .actualizarPermisosRol('docente', ['cargas.evaluaciones']);
       await subirAsistencia('/api/cargas/vista-previa', docenteId).expect(403);
+    });
+  });
+
+  describe('Letrapps', () => {
+    let letrapps: Buffer;
+    let letrappsCuarto: Buffer;
+    let alumnoA: string;
+
+    const subirLetrapps = (
+      ruta: string,
+      usuarioId: string,
+      campos: Record<string, string> = {
+        momento: 'medicion1',
+        anio: String(ANIO),
+      },
+      contenido: Buffer = letrapps,
+      nombre = 'letrapps-3a-medicion1.pdf',
+    ) =>
+      request(app.getHttpServer())
+        .post(ruta)
+        .set('x-usuario-prueba', usuarioId)
+        .attach('archivo', contenido, nombre)
+        .field({ fuente: 'letrapps', ...campos });
+
+    beforeAll(async () => {
+      const tercero = await app.get(CursosService).resolverCurso(ANIO, '3');
+      if (tercero.estado !== 'encontrado') throw new Error('sin 3°');
+      const [a] = await app
+        .get(AlumnosService)
+        .listarPorCurso(tercero.curso._id, ANIO);
+      alumnoA = String(a._id);
+      const nombre = [a.apellidoPaterno, a.apellidoMaterno, a.nombres]
+        .filter(Boolean)
+        .join(' ')
+        .toUpperCase();
+
+      letrapps = await crearLetrappsFicticio({
+        filas: [
+          { nombre, ppm: 0, velocidad: 'No Lector', calidad: 'No Lector' },
+          { nombre: 'ALUMNO QUE NO RINDIO', ppm: null },
+        ],
+      });
+      letrappsCuarto = await crearLetrappsFicticio({
+        curso: '4° Básico A',
+        filas: [{ nombre: 'ALGUIEN DE CUARTO', ppm: null }],
+      });
+    });
+
+    it('la vista previa trae el PPM y las categorías', async () => {
+      const vista = cuerpo(
+        await subirLetrapps('/api/cargas/vista-previa', directoraId).expect(
+          200,
+        ),
+      ) as { filas: Fila[] };
+
+      expect(vista).toMatchObject({
+        anio: ANIO,
+        area: 'lenguaje',
+        momento: 'medicion1',
+      });
+      expect(vista.filas.map((f) => f.estado)).toEqual([
+        'encontrado',
+        'sinResultado',
+      ]);
+      expect(vista.filas[0].resultados).toEqual({
+        ppm: 0,
+        velocidad: 'noLector',
+        calidad: 'noLector',
+        textoLeido: 'Cómo plantar un árbol',
+      });
+      expect(vista.filas[1].resultados).toBeNull();
+    });
+
+    it('rechaza otra medición, la falta del año y otra extensión', async () => {
+      const ruta = '/api/cargas/vista-previa';
+      const respuesta = await subirLetrapps(ruta, directoraId, {
+        momento: 'medicion2',
+        anio: String(ANIO),
+      }).expect(400);
+      expect(cuerpo(respuesta)).toMatchObject({
+        message: 'El archivo es de la Medición N° 1 y se eligió medicion2',
+      });
+      await subirLetrapps(ruta, directoraId, { momento: 'medicion1' }).expect(
+        400,
+      );
+      await subirLetrapps(
+        ruta,
+        directoraId,
+        undefined,
+        archivo,
+        'a.xlsx',
+      ).expect(400);
+    });
+
+    it('guarda el resultado, sin duplicarlo, y lo muestra en la ficha', async () => {
+      await subirLetrapps('/api/cargas', directoraId).expect(201);
+      const carga = cuerpo(
+        await subirLetrapps('/api/cargas', directoraId).expect(201),
+      );
+      expect(carga).toMatchObject({
+        estado: 'completada',
+        momento: 'medicion1',
+        area: 'lenguaje',
+        filasOk: 1,
+      });
+
+      const guardados = await resultados
+        .find({ alumnoId: new Types.ObjectId(alumnoA), momento: 'medicion1' })
+        .lean();
+      expect(guardados).toHaveLength(1);
+      expect(guardados[0]).toMatchObject({
+        anio: ANIO,
+        area: 'lenguaje',
+        nivelNormalizado: null,
+      });
+
+      const ficha = cuerpo(
+        await request(app.getHttpServer())
+          .get(`/api/alumnos/${alumnoA}`)
+          .set('x-usuario-prueba', directoraId)
+          .expect(200),
+      ) as { evaluaciones: unknown[] };
+      expect(ficha.evaluaciones).toContainEqual(
+        expect.objectContaining({ tipo: 'LETRAPPS', momento: 'medicion1' }),
+      );
+    });
+
+    it('un docente no carga Letrapps de un curso que no es suyo', async () => {
+      await subirLetrapps('/api/cargas/vista-previa', docenteId).expect(200);
+      await subirLetrapps(
+        '/api/cargas/vista-previa',
+        docenteId,
+        undefined,
+        letrappsCuarto,
+      ).expect(403);
     });
   });
 });

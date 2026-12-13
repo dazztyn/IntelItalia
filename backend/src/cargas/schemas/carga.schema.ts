@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-export const FUENTES_CARGA = ['dia', 'miAulaAsistencia'] as const; // ⏳ miAulaNotas, letrapps, sepa
+export const FUENTES_CARGA = ['dia', 'miAulaAsistencia', 'letrapps'] as const; // ⏳ miAulaNotas, sepa
 export type FuenteCarga = (typeof FUENTES_CARGA)[number];
 
 export const ESTADOS_CARGA = [

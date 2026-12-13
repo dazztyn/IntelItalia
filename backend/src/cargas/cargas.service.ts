@@ -10,6 +10,7 @@ import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { cursosPermitidos, tieneAccesoACurso } from '../usuarios/alcance';
 import { CargaDto, ConfirmarCargaDto } from './dto/carga.dto';
 import { DiaEstrategia } from './estrategias/dia.estrategia';
+import { LetrappsEstrategia } from './estrategias/letrapps.estrategia';
 import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
 import { ArchivoSubido } from './interfaces/archivo-subido.interface';
 import { EstrategiaCarga } from './estrategias/estrategia-carga.interface';
@@ -25,11 +26,13 @@ export class CargasService {
     private readonly cargasRepo: CargasRepository,
     private readonly diaEstrategia: DiaEstrategia,
     private readonly miAulaAsistenciaEstrategia: MiAulaAsistenciaEstrategia,
+    private readonly letrappsEstrategia: LetrappsEstrategia,
     private readonly eventos: EventEmitter2,
   ) {
     for (const estrategia of [
       this.diaEstrategia,
       this.miAulaAsistenciaEstrategia,
+      this.letrappsEstrategia,
     ]) {
       this.estrategias.set(estrategia.fuente, estrategia);
     }

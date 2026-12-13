@@ -14,6 +14,7 @@ import { CargasRepository } from './repositorios/cargas.repository';
 import { MongooseCargasRepository } from './repositorios/mongoose-cargas.repository';
 import { DiaEstrategia } from './estrategias/dia.estrategia';
 import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
+import { LetrappsEstrategia } from './estrategias/letrapps.estrategia';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.est
     CargasService,
     DiaEstrategia,
     MiAulaAsistenciaEstrategia,
+    LetrappsEstrategia,
     { provide: CargasRepository, useClass: MongooseCargasRepository },
     {
       provide: AliasNombresRepository,
