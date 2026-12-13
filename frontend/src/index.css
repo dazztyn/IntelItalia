@@ -45,4 +45,60 @@
     :is(h1, h2, h3, h4, h5, h6, p, li, th, td, dt, dd, label, legend, caption, figcaption, button, a, summary, select, [role='img']):not([data-no-leer], [data-no-leer] *):hover {
     @apply rounded-sm outline-2 outline-offset-2 outline-dashed outline-current;
   }
+    /* Todas las listas desplegables: efecto al pasar el mouse. */
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  select:not(:disabled):hover {
+    border-color: var(--color-verde-texto);
+    filter: brightness(0.97);
+  }
+
+  /* La lista que se abre: en Chrome y Edge recientes la dibuja la página, con el
+     estilo de la app; en los demás navegadores queda la nativa, que funciona igual. */
+  @supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+    select::picker-icon {
+      transition: rotate 150ms;
+    }
+    select:open::picker-icon {
+      rotate: 180deg;
+    }
+    select::picker(select) {
+      margin-top: 4px;
+      padding: 4px;
+      border: 1px solid color-mix(in srgb, var(--color-tinta) 15%, transparent);
+      border-radius: 8px;
+      background: white;
+      box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.18);
+    }
+    select option {
+      padding: 8px 12px;
+      border-radius: 6px;
+      color: var(--color-tinta);
+      background: transparent;
+    }
+    select option:hover,
+    select option:focus-visible {
+      background: color-mix(in srgb, var(--color-italia-verde) 12%, transparent);
+      outline: none;
+    }
+    select option:checked {
+      font-weight: 600;
+      color: var(--color-verde-texto);
+    }
+    html.dark select::picker(select) {
+      border-color: rgb(255 255 255 / 0.15);
+      background: var(--color-noche);
+    }
+    html.dark select option {
+      color: var(--color-italia-blanco);
+    }
+    html.dark select option:checked {
+      color: var(--color-emerald-400);
+    }
+  }
 }

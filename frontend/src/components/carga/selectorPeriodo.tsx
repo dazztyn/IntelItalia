@@ -34,14 +34,13 @@ export function SelectorPeriodo({
         onChange={(evento) => alCambiar(evento.target.value)}
         disabled={deshabilitado}
         className={`rounded-md px-3 py-2 font-semibold text-white transition-colors duration-500 disabled:opacity-60 ${
-          completo ? 'bg-emerald-700' : 'bg-amber-700'
+          completo ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-amber-700 hover:bg-amber-800'
         }`}
       >
         {opciones.map((opcion) => (
           <option
             key={opcion.valor}
             value={opcion.valor}
-            className="bg-white text-tinta dark:bg-noche dark:text-italia-blanco"
           >
             {opcion.etiqueta}
           </option>

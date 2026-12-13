@@ -148,9 +148,12 @@ export function CargaEvaluaciones() {
 
     let siguiente: EstadoArchivo
     try {
-      const vista = await previsualizarCarga(archivo, tipo.fuente, momentoParaEnviar(tipo, periodo))
-      // El año va primero: con otro año, el backend asigna el archivo al curso de ese año
-      // y la comparación de curso daría un mensaje confuso ("es de 3° Básico").
+            const vista = await previsualizarCarga({
+        archivo,
+        fuente: tipo.fuente,
+        momento: momentoParaEnviar(tipo, periodo),
+        anio,
+      })
       if (vista.anio !== anio) {
         siguiente = { tipo: 'invalido', archivo, mensaje: `Este archivo es de ${vista.anio}, no de ${anio}` }
       } else if (vista.curso.id !== curso.id) {
@@ -225,7 +228,10 @@ export function CargaEvaluaciones() {
       const estado = estadoDe(tipo, curso.id)
       if (estado.tipo !== 'listo') continue
       try {
-        const resultado = await confirmarCarga(estado.archivo, tipo.fuente, momento, estado.resoluciones)
+                const resultado = await confirmarCarga(
+          { archivo: estado.archivo, fuente: tipo.fuente, momento, anio },
+          estado.resoluciones,
+        )
         fijar(claveTab, curso.id, { tipo: 'guardado', resultado })
         resultados.push({ curso: curso.nombre, resultado })
       } catch (error) {
@@ -236,8 +242,6 @@ export function CargaEvaluaciones() {
     }
 
     setGuardando(false)
-    // Las fichas en memoria no se refrescan solas: así muestran los resultados nuevos.
-    // Las cargas, para que las tarjetas, el selector y las pestañas reflejen lo guardado.
     await Promise.all([
       clienteConsultas.invalidateQueries({ queryKey: ['alumnos'] }),
       clienteConsultas.invalidateQueries({ queryKey: ['cargas'] }),
