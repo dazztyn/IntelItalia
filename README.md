@@ -17,7 +17,7 @@ Con esos datos, la plataforma busca dar a la directiva y a los docentes **alerta
 
 | Área | Implementado | Para el MVP (15 de diciembre) | Después del MVP |
 |------|--------------|-------------------------------|-----------------|
-| Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; ingreso manual y corrección de alumnos por curso (API); semilla con datos ficticios | Pasar `VITE_GOOGLE_CLIENT_ID` al build de Docker para la demo | Despliegue en el hosting definitivo (por decidir) |
+| Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; ingreso manual y corrección de alumnos por curso (API); semilla con datos ficticios, Pasar `VITE_GOOGLE_CLIENT_ID` al build de Docker para la demo |  | Despliegue en el hosting definitivo (por decidir) |
 | Acceso | Login con Google y lista blanca de correos; sesión con cookie httpOnly; roles `directora` y `docente` con permisos editables y alcance por curso; administración de usuarios (API) | — | Los otros 7 roles |
 | Lectura | Cursos, alumnos por curso y ficha del alumno con los resultados del DIA, asistencia por semestre, alertas y semáforo, y resumen de curso (`GET /api/cursos/:id/resumen`), con alcance por curso y auditoría | Dashboard (`GET /api/dashboard`) | Notas en la ficha |
 | Cargas | Carga del DIA con vista previa, resolución de filas dudosas, alias de nombres y confirmación; permiso y extensión por fuente (ver [Cómo funciona la carga del DIA](#cómo-funciona-la-carga-del-dia)). Asistencia mensual de Mi Aula (PDF) y Letrapps (PDF) en el backend | Pestañas de asistencia y Letrapps en `/cargas` | Notas y nómina de Mi Aula y SEPA, a la espera de un formato utilizable |
@@ -88,7 +88,7 @@ Requisitos: Node.js 22, Docker Desktop y un Client ID de OAuth de Google ("Aplic
    npm run dev               # http://localhost:5173
    ```
 
-Para levantar todo en Docker, como en el servidor: `docker compose up -d --build` (queda en `http://localhost:8080`). El login con Google todavía no funciona en ese modo, porque falta pasarle `VITE_GOOGLE_CLIENT_ID` al build del frontend.
+Para levantar todo en Docker, como en el servidor: `docker compose up -d --build` (queda en `http://localhost:8080`). El Client ID se toma de GOOGLE_CLIENT_ID del .env raíz, y debe tener http://localhost:8080 en sus orígenes autorizados.
 
 ## Cómo funciona la carga del DIA
 
