@@ -60,7 +60,7 @@ export function TablaAlumnos() {
 
     return (
       <table className="w-full text-left text-sm">
-        <thead className="bg-linear-to-br from-verde-fondo to-green-900 text-white">
+        <thead className="sticky top-0 z-10 bg-linear-to-br from-verde-fondo to-green-900 text-white">
           <tr>
             <th scope="col" className="w-14 px-4 py-3 text-right font-semibold">N°</th>
             <th scope="col" className="px-4 py-3 font-semibold">Alumno</th>
@@ -118,7 +118,7 @@ export function TablaAlumnos() {
         </label>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-tinta/10 bg-white shadow-sm dark:border-white/10 dark:bg-white/5">
+      <div className="max-h-[60svh] overflow-auto rounded-xl border border-tinta/10 bg-white shadow-sm dark:border-white/10 dark:bg-white/5">
         {contenido()}
       </div>
     </div>

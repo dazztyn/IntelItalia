@@ -136,7 +136,7 @@ export function ControlLectura() {
   const velocidadTexto = velocidad.toLocaleString('es-CL')
 
   return (
-    <div data-no-leer className="fixed bottom-28 right-4 z-40 flex flex-col items-end gap-2">
+    <div data-no-leer className="fixed bottom-16 right-4 z-40 flex flex-col items-end gap-2">
       {abierto && (
         <div
           id="menu-lectura"

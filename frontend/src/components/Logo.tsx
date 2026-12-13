@@ -10,7 +10,7 @@ export function Logo({ className = '' }: Props) {
     <span
       role="img"
       aria-label="IntelItalia"
-      className={`block h-8 w-40 transition-colors duration-300 ${className}`}
+      className={`block h-10 w-52 transition-colors duration-300 ${className}`}
       style={{
         maskImage: mascara,
         WebkitMaskImage: mascara,

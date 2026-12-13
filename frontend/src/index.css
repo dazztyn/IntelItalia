@@ -11,6 +11,19 @@
   --color-verde-texto: #006b35;
   --color-verde-fondo: #007a3d;
   --color-secundario: #3d5247;
+    /* Flecha hacia "Guardar": un salto corto al empezar cada ciclo de 10 s. */
+  --animate-avisar: avisar 10s ease-in-out infinite;
+
+  @keyframes avisar {
+    0%,
+    6%,
+    100% {
+      transform: translateY(0);
+    }
+    3% {
+      transform: translateY(-8px);
+    }
+  }
 }
 
 @layer base {

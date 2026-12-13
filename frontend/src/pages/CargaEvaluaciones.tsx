@@ -22,6 +22,8 @@ import {
   type TipoCarga,
 } from '../datos/tiposCarga'
 import { useCargas, useCursos } from '../hooks/consultas'
+import { FlechaGuardar } from '../components/carga/flechaGuardar'
+import { useEnPantalla } from '../hooks/useEnPantalla'
 
 const PENDIENTE: EstadoArchivo = { tipo: 'pendiente' }
 const TAMANO_MAXIMO = 5 * 1024 * 1024 // el mismo límite que el backend
@@ -61,7 +63,15 @@ export function CargaEvaluaciones() {
   const [archivos, setArchivos] = useState<Record<string, Record<string, EstadoArchivo>>>({})
   const [guardando, setGuardando] = useState(false)
   const [resumen, setResumen] = useState<ResumenCurso[] | null>(null)
+  const botonGuardar = useEnPantalla<HTMLButtonElement>()
 
+  function irAGuardar() {
+    const boton = botonGuardar.ref.current
+    const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    boton?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'center' })
+    // El foco queda en el botón: con teclado basta con apretar Enter.
+    boton?.focus({ preventScroll: true })
+  }
   const tipo = TIPOS_CARGA.find((t) => t.id === tipoId) ?? TIPOS_CARGA[0]
   const periodoDe = (t: TipoCarga) => periodos[`${t.id}-${anio}`] ?? t.periodo?.porDefecto(anio) ?? null
   const claveDe = (t: TipoCarga) => `${t.id}-${anio}-${periodoDe(t) ?? ''}`
@@ -341,6 +351,7 @@ export function CargaEvaluaciones() {
           )}
           <button
             type="button"
+            ref={botonGuardar.ref}
             onClick={() => void guardar()}
             disabled={!puedeGuardar}
             className={`rounded-md px-6 py-2.5 font-semibold transition-colors ${
@@ -353,7 +364,7 @@ export function CargaEvaluaciones() {
           </button>
         </div>
       </div>
-
+      {puedeGuardar && !botonGuardar.visible && <FlechaGuardar alClic={irAGuardar} />}
       <ModalResultadoCarga resumen={resumen} alCerrar={() => setResumen(null)} />
     </div>
   )
