@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AlertasModule } from './alertas/alertas.module';
 import { AlumnosModule } from './alumnos/alumnos.module';
 import { AsignaturasModule } from './asignaturas/asignaturas.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
@@ -36,6 +37,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     EvaluacionesModule,
     CargasModule,
     FichasModule,
+    AlertasModule,
   ],
 })
 export class AppModule {}

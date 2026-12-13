@@ -13,6 +13,7 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "semilla": "nest build && node dist/semilla/main",
+    "recalcular-alertas": "nest build && node dist/semilla/recalcular-alertas",
     "dia-ficticio": "nest build && node dist/semilla/generar-dia",
     "asistencia-ficticia": "nest build && node dist/semilla/generar-asistencia",
     "letrapps-ficticio": "nest build && node dist/semilla/generar-letrapps",
