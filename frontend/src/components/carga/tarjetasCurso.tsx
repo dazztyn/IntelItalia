@@ -164,7 +164,7 @@ export function TarjetaCurso({ curso, estado, extension, deshabilitada, alElegir
 
   return (
     <div
-      className={`flex flex-col gap-3 rounded-lg border border-t-4 border-tinta/10 bg-italia-blanco p-4 transition-colors dark:border-white/10 dark:bg-white/5 ${vista.barra}`}
+      data-por-resolver={estado.tipo === 'listo' && filasPorResolver(estado) > 0 ? '' : undefined} className={`flex flex-col gap-3 rounded-lg border border-t-4 border-tinta/10 bg-italia-blanco p-4 transition-colors dark:border-white/10 dark:bg-white/5 ${vista.barra}`}
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-semibold">{curso.nombre}</h3>

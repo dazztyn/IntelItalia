@@ -11,7 +11,7 @@ export function useEnPantalla<T extends Element>() {
     if (!elemento) return
     const observador = new IntersectionObserver(
       ([entrada]) => setVisible(entrada.isIntersecting),
-      { threshold: 0.5 },
+      { threshold: 0 },
     )
     observador.observe(elemento)
     return () => observador.disconnect()

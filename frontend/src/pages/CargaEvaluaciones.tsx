@@ -65,12 +65,14 @@ export function CargaEvaluaciones() {
   const [resumen, setResumen] = useState<ResumenCurso[] | null>(null)
   const botonGuardar = useEnPantalla<HTMLButtonElement>()
 
-  function irAGuardar() {
-    const boton = botonGuardar.ref.current
+  function irAlSiguientePaso() {
     const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    boton?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'center' })
-    // El foco queda en el botón: con teclado basta con apretar Enter.
-    boton?.focus({ preventScroll: true })
+    const pendiente = document.querySelector<HTMLElement>('[data-por-resolver]')
+    const boton = botonGuardar.ref.current
+    const destino = !puedeGuardar && pendiente ? pendiente : boton
+    destino?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'center' })
+    const enfocable = destino === boton ? boton : destino?.querySelector('select')
+    enfocable?.focus({ preventScroll: true })
   }
   const tipo = TIPOS_CARGA.find((t) => t.id === tipoId) ?? TIPOS_CARGA[0]
   const periodoDe = (t: TipoCarga) => periodos[`${t.id}-${anio}`] ?? t.periodo?.porDefecto(anio) ?? null
@@ -364,7 +366,9 @@ export function CargaEvaluaciones() {
           </button>
         </div>
       </div>
-      {puedeGuardar && !botonGuardar.visible && <FlechaGuardar alClic={irAGuardar} />}
+            {listos.length > 0 && !guardando && !botonGuardar.visible && (
+        <FlechaGuardar porResolver={!todoResuelto} alClic={irAlSiguientePaso} />
+      )}
       <ModalResultadoCarga resumen={resumen} alCerrar={() => setResumen(null)} />
     </div>
   )
