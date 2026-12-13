@@ -5,7 +5,7 @@ import { AsistenciasRepository } from './repositorios/asistencias.repository';
 import { MongooseAsistenciasRepository } from './repositorios/mongoose-asistencias.repository';
 import { Asistencia, AsistenciaSchema } from './schemas/asistencia.schema';
 
-// Sin controlador: la asistencia se carga en `cargas` y se verá en la ficha.
+// Sin controlador: la asistencia se carga en `cargas` y se ve en la ficha.
 @Module({
   imports: [
     MongooseModule.forFeature([

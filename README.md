@@ -19,9 +19,9 @@ Con esos datos, la plataforma busca dar a la directiva y a los docentes **alerta
 |------|--------------|-------------------------------|-----------------|
 | Base | Infraestructura con Docker Compose y CI; cursos, asignaturas y alumnos; ingreso manual y corrección de alumnos por curso (API); semilla con datos ficticios | Pasar `VITE_GOOGLE_CLIENT_ID` al build de Docker para la demo | Despliegue en el hosting definitivo (por decidir) |
 | Acceso | Login con Google y lista blanca de correos; sesión con cookie httpOnly; roles `directora` y `docente` con permisos editables y alcance por curso; administración de usuarios (API) | — | Los otros 7 roles |
-| Lectura | Cursos, alumnos por curso y ficha del alumno con los resultados del DIA, con alcance por curso y auditoría | Asistencia, alertas y semáforo en la ficha; resumen de curso (`GET /api/cursos/:id/resumen`) y dashboard (`GET /api/dashboard`) | Notas en la ficha |
+| Lectura | Cursos, alumnos por curso y ficha del alumno con los resultados del DIA, asistencia por semestre, alertas y semáforo, y resumen de curso (`GET /api/cursos/:id/resumen`), con alcance por curso y auditoría | Dashboard (`GET /api/dashboard`) | Notas en la ficha |
 | Cargas | Carga del DIA con vista previa, resolución de filas dudosas, alias de nombres y confirmación; permiso y extensión por fuente (ver [Cómo funciona la carga del DIA](#cómo-funciona-la-carga-del-dia)). Asistencia mensual de Mi Aula (PDF) y Letrapps (PDF) en el backend | Pestañas de asistencia y Letrapps en `/cargas` | Notas y nómina de Mi Aula y SEPA, a la espera de un formato utilizable |
-| Alertas | — | Motor de alertas de asistencia por semestre, `reglasAlerta` y semáforo del alumno | Alertas de rendimiento, de evaluaciones externas, cruzadas y de tendencia; recálculo con BullMQ |
+| Alertas | Motor de alertas de asistencia por semestre, `reglasAlerta` y semáforo del alumno; recálculo después de cada carga y con `npm run recalcular-alertas -- <año>` | — | Alertas de rendimiento, de evaluaciones externas, cruzadas y de tendencia; recálculo con BullMQ |
 | Frontend | Login con Google y rutas protegidas; menú según permisos; listado de alumnos por curso; ficha con el DIA; carga del DIA; lectura en voz alta. El dashboard usa datos de ejemplo | Pantalla de usuarios; carga de asistencia; listado con semáforo y % de asistencia; ficha con asistencia y alertas; dashboard con datos reales | Pantallas de roles, reglas de alerta y auditoría; módulo SIMCE |
 
 El MVP del 15 de diciembre se demuestra con datos ficticios: sin la nómina de Mi Aula todavía no se cargan alumnos reales. El diseño completo, lo que falta y las decisiones tomadas están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
@@ -169,6 +169,7 @@ Para agregar otra prueba con el mismo flujo, ver "Cómo agregar una prueba nueva
 | `backend` | `npm run dia-ficticio -- 3 lenguaje 2026` | Genera un DIA ficticio con los alumnos de la semilla |
 | `backend` | `npm run asistencia-ficticia -- 3 2026 9` | Genera una asistencia mensual de Mi Aula ficticia (PDF) con los alumnos de la semilla |
 | `backend` | `npm run letrapps-ficticio -- 3 1 2026` | Genera un informe de Letrapps ficticio (PDF) con los alumnos de la semilla |
+| `backend` | `npm run recalcular-alertas -- 2026` | Recalcula las alertas y el semáforo de todos los cursos del año |
 | `frontend` | `npm run lint` | ESLint |
 | `frontend` | `npm run build` | Verifica los tipos y compila |
 
