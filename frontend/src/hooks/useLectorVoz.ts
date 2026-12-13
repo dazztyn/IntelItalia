@@ -75,6 +75,13 @@ export function useLectorVoz() {
     marcado.current?.removeAttribute('data-leyendo')
     marcado.current = null
   }, [])
+  const detener = useCallback(() => {
+    if (!SOPORTADO) return
+    lectura.current++
+    window.speechSynthesis.cancel()
+    quitarMarca()
+    setHablando(false)
+  }, [quitarMarca])
 
   useEffect(() => {
     if (!SOPORTADO) return
@@ -87,22 +94,13 @@ export function useLectorVoz() {
     sintesis.addEventListener('voiceschanged', alCambiarVoces)
     const espera = setTimeout(() => setBuscandoVoz(false), 2000)
 
-    return () => {
+      return () => {
       sintesis.removeEventListener('voiceschanged', alCambiarVoces)
       clearTimeout(espera)
-      lectura.current++
-      sintesis.cancel()
-      quitarMarca()
+      // Al desmontarse (cambio de página o cierre de sesión), deja de hablar.
+      detener()
     }
-  }, [quitarMarca])
-
-  const detener = useCallback(() => {
-    if (!SOPORTADO) return
-    lectura.current++
-    window.speechSynthesis.cancel()
-    quitarMarca()
-    setHablando(false)
-  }, [quitarMarca])
+  }, [detener])
 
   const leer = useCallback(
     (segmentos: Segmento[]) => {
