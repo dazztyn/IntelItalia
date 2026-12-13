@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { ErrorApi } from '../../api/cliente'
@@ -35,7 +35,7 @@ function Formulario({ curso, alCerrar }: { curso: Curso; alCerrar: () => void })
   const cambiar = (campo: keyof typeof VACIO) => (valor: string) =>
     setCampos((previos) => ({ ...previos, [campo]: valor }))
 
-  async function enviar(evento: FormEvent<HTMLFormElement>) {
+  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
     setError(null)
     const identificador = campos.identificador.trim()
@@ -53,7 +53,7 @@ function Formulario({ curso, alCerrar }: { curso: Curso; alCerrar: () => void })
         apellidoMaterno: campos.apellidoMaterno.trim() || null,
       })
       // La tarjeta y la vista general muestran la lista nueva.
-      await clienteConsultas.invalidateQueries({ queryKey: ['cursos', curso.id, 'alumnos'] })
+      await clienteConsultas.invalidateQueries({ queryKey: ['cursos', curso.id ] })
       setResultado(alumno)
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'No pudimos agregar al alumno. Intenta de nuevo.')

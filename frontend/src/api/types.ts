@@ -71,3 +71,26 @@ export interface FichaAlumno extends AlumnoListado {
   semaforo: Semaforo | null
   alertas: unknown[]
 }
+/** Categorías de asistencia de la escuela, como las guarda el motor de alertas. */
+export type CategoriaAsistencia = 'esperado' | 'reiterada' | 'grave' | 'critica'
+
+/** Una fila de GET /api/cursos/:id/resumen. */
+export interface FilaResumenCurso extends AlumnoListado {
+  /** 0 a 100, del semestre en curso; null si no hay asistencia cargada. */
+  porcentajeAsistencia: number | null
+  categoriaAsistencia: CategoriaAsistencia | null
+  /** "2026-S2". */
+  periodoAsistencia: string | null
+  /** Solo con alertas.ver. null = sin datos (nunca se muestra como verde). */
+  semaforo?: Semaforo | null
+  alertasActivas?: number
+}
+
+export type ConteoSemaforo = Record<Semaforo | 'sinDatos', number>
+
+export interface ResumenCurso {
+  curso: { id: string; nombre: string; anio: number }
+  alumnos: FilaResumenCurso[]
+  /** Solo con alertas.ver. */
+  conteo?: ConteoSemaforo
+}

@@ -241,6 +241,7 @@ export function CargaEvaluaciones() {
     await Promise.all([
       clienteConsultas.invalidateQueries({ queryKey: ['alumnos'] }),
       clienteConsultas.invalidateQueries({ queryKey: ['cargas'] }),
+      clienteConsultas.invalidateQueries({ queryKey: ['cursos'] }),
     ])
     setResumen(resultados)
   }

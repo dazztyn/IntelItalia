@@ -1,5 +1,5 @@
 import { pedir } from './cliente'
-import type { AlumnoListado, Curso } from './types'
+import type { AlumnoListado, Curso, ResumenCurso } from './types'
 
 export type NivelCurso = 'PK' | 'K' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8'
 
@@ -32,4 +32,8 @@ export function ingresarAlumno(cursoId: string, datos: DatosIngresoAlumno): Prom
     method: 'POST',
     body: JSON.stringify(datos),
   })
+}
+/** Alumnos del curso con su asistencia y, con alertas.ver, su semáforo. */
+export function obtenerResumenCurso(cursoId: string): Promise<ResumenCurso> {
+  return pedir<ResumenCurso>(`/cursos/${encodeURIComponent(cursoId)}/resumen`)
 }
