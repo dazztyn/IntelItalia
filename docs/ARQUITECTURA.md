@@ -597,7 +597,9 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
 - ⏳ **Por confirmar:**
   - si un nombre largo ocupa dos líneas (en la muestra todos caben en una);
   - cómo sigue un curso de más de una página. En otros documentos de la escuela, la tabla sigue sin repetir el encabezado. El lector debe aceptar las dos formas, como el de la asistencia.
-- **Implementación:** pendiente, después del refactor del backend.
+- **Implementación:**
+  - **Listo (PGT-22, parte 1):** el lector (`cargas/parsers/nomina-sige.parser.ts`) y el generador de nóminas ficticias (`npm run nomina-ficticia -- 3 2026`). El IPE se valida solo en formato (⏳ DV).
+  - **Pendiente (parte 2), después del refactor del backend:** la estrategia de carga, las fechas en `Matricula` y el retiro.
   - No usa la identificación por nombre de `ProcesadorCargaBase`: identifica por RUN o IPE y crea o matricula alumnos con la lógica de `AlumnosService.ingresarEnCurso`.
   - Además marca los retiros. Para guardar las fechas de ingreso y retiro, `Matricula` necesita campos nuevos (⏳ decidir).
 

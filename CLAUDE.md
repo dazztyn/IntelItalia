@@ -145,7 +145,7 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
 7. **Nómina del SIGE y notas de Mi Aula:**
    - **Nómina:** viene del **SIGE**, no de Mi Aula, y su formato ya está en la sección 4.4. Es un PDF "Lista de Curso" con RUN o IPE, el nombre en el orden apellido paterno, apellido materno y nombres, la fecha de incorporación y los retiros ("RET. dd/mm/aaaa").
      - Crea a los alumnos reales y destraba la identificación de las demás cargas.
-     - Se implementa después del refactor del backend. Identifica por RUN, reutiliza `AlumnosService.ingresarEnCurso` y marca los retiros.
+     - El lector ya existe (PGT-22, parte 1: `cargas/parsers/nomina-sige.parser.ts`). Falta la parte 2, después del refactor del backend: estrategia `nominaSige`, fuente en `FUENTES_CARGA`, identificar por RUN o IPE, reutilizar `AlumnosService.ingresarEnCurso`, marcar los retiros, vista previa, e2e y pestaña del frontend.
      - Hay que decidir dónde se guardan las fechas de ingreso y retiro en `Matricula`.
      - ⏳ Falta saber cómo sigue un curso de más de una página.
    - **Notas de Mi Aula:** confirmar que el PDF trae texto, preguntar si Mi Aula exporta a Excel o CSV (preferible) y conseguir una muestra **anonimizada**.
@@ -202,6 +202,7 @@ npm run semilla       # carga datos FICTICIOS (asignaturas, cursos PK–8° y al
 npm run dia-ficticio -- 3 lenguaje 2026   # genera un DIA FICTICIO (.xlsx) con los alumnos de la semilla en backend/archivos-ficticios/ (no se sube)
 npm run asistencia-ficticia -- 3 2026 9   # genera una asistencia mensual de Mi Aula FICTICIA (.pdf), mismo uso
 npm run letrapps-ficticio -- 3 1 2026     # genera un informe de Letrapps FICTICIO (.pdf): nivel, medición y año
+npm run nomina-ficticia -- 3 2026         # genera una nómina del SIGE FICTICIA (.pdf): nivel y año
 npm run recalcular-alertas -- 2026        # recalcula alertas y semáforo de todos los cursos del año, en el MONGO_URI de .env
 
 # Frontend
