@@ -3,8 +3,12 @@ import { obtenerFicha } from '../api/alumnos'
 import { listarCargas } from '../api/cargas'
 import { listarAlumnosDeCurso, listarCursos } from '../api/cursos'
 
-export function useCursos() {
-  return useQuery({ queryKey: ['cursos'], queryFn: () => listarCursos() })
+/** Cursos del año; sin año, el backend usa el actual. Un docente solo recibe los suyos. */
+export function useCursos(anio?: number) {
+  return useQuery({
+    queryKey: ['cursos', 'anio', anio ?? 'actual'],
+    queryFn: () => listarCursos(anio),
+  })
 }
 
 export function useCargas() {
@@ -15,6 +19,7 @@ export function useAlumnosDeCurso(cursoId: string | null) {
   return useQuery({
     queryKey: ['cursos', cursoId, 'alumnos'],
     queryFn: () => listarAlumnosDeCurso(cursoId as string),
+    // Sin curso elegido todavía, no se pide nada.
     enabled: cursoId !== null,
   })
 }

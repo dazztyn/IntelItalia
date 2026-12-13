@@ -1,5 +1,19 @@
 import type { FuenteCarga } from '../api/cargas'
 
+export interface OpcionPeriodo {
+  valor: string
+  etiqueta: string
+}
+
+export interface Periodo {
+  /** 'momento': lo elige el usuario y se envía (DIA). 'mes': viene en el archivo y solo se compara. */
+  tipo: 'momento' | 'mes'
+  etiqueta: string
+  /** Dependen del año escolar elegido (los meses de la asistencia llevan el año). */
+  opciones: (anio: number) => OpcionPeriodo[]
+  porDefecto: (anio: number) => string
+}
+
 export interface TipoCarga {
   id: string
   etiqueta: string
@@ -10,18 +24,70 @@ export interface TipoCarga {
   area?: 'lenguaje' | 'matematica'
   /** Niveles en que se aplica: solo esos cursos tienen bloque. */
   niveles: string[]
-  momentos?: Array<{ valor: string; etiqueta: string }>
+  extension: '.xlsx' | '.pdf'
+  periodo?: Periodo
 }
 
-export const MOMENTOS_DIA = [
+export const MOMENTOS_DIA: OpcionPeriodo[] = [
   { valor: 'diagnostico', etiqueta: 'Diagnóstico' },
   { valor: 'monitoreo', etiqueta: 'Monitoreo intermedio' },
   { valor: 'cierre', etiqueta: 'Cierre' },
 ]
 
+const MESES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+]
+
+/** Como guarda el backend el mes de la asistencia: "2026-09". */
+const periodoDelMes = (anio: number, mes: number) => `${anio}-${String(mes).padStart(2, '0')}`
+
+/**
+ * Año escolar con que parte la página. En Chile empieza en marzo: en enero y febrero
+ * lo pendiente es cerrar el año anterior (p. ej. subir la asistencia de diciembre).
+ */
+export function anioEscolarPorDefecto(fecha = new Date()): number {
+  return fecha.getMonth() < 2 ? fecha.getFullYear() - 1 : fecha.getFullYear()
+}
+
+/** Años que ofrece el selector: el actual y el anterior, del más nuevo al más viejo. */
+export function aniosDisponibles(fecha = new Date()): number[] {
+  const actual = fecha.getFullYear()
+  return [actual, actual - 1]
+}
+
+/** Meses del año escolar (marzo a diciembre) de ese año. */
+function mesesEscolares(anio: number): OpcionPeriodo[] {
+  return MESES.slice(2).map((etiqueta, i) => ({ valor: periodoDelMes(anio, i + 3), etiqueta }))
+}
+
+/**
+ * Año pasado: diciembre (lo más probable es que falte cerrarlo). Año actual: el mes en
+ * curso, o marzo si todavía no empieza el año escolar.
+ */
+function mesPorDefecto(anio: number, fecha = new Date()): string {
+  if (anio < fecha.getFullYear()) return periodoDelMes(anio, 12)
+  const mes = fecha.getMonth() + 1
+  return periodoDelMes(anio, anio === fecha.getFullYear() && mes >= 3 ? mes : 3)
+}
+
+/** "2026-09" → "septiembre". */
+export function nombreMes(periodo: string): string {
+  return MESES[Number(periodo.slice(5, 7)) - 1]?.toLowerCase() ?? periodo
+}
+
 // ⏳ Igual que en el backend (tipos-iniciales.ts): niveles del DIA a confirmar con la escuela.
 const NIVELES_DIA = ['2', '3', '4', '5', '6', '7', '8']
-const TODOS_LOS_NIVELES = ['PK', 'K', '1', '2', '3', '4', '5', '6', '7', '8']
+// El lector de asistencia todavía no reconoce PK ni K (falta una muestra real).
+const NIVELES_BASICA = ['1', '2', '3', '4', '5', '6', '7', '8']
+const TODOS_LOS_NIVELES = ['PK', 'K', ...NIVELES_BASICA]
+
+const PERIODO_DIA: Periodo = {
+  tipo: 'momento',
+  etiqueta: 'Momento',
+  opciones: () => MOMENTOS_DIA,
+  porDefecto: () => 'diagnostico',
+}
 
 export const TIPOS_CARGA: TipoCarga[] = [
   {
@@ -31,7 +97,8 @@ export const TIPOS_CARGA: TipoCarga[] = [
     fuente: 'dia',
     area: 'lenguaje',
     niveles: NIVELES_DIA,
-    momentos: MOMENTOS_DIA,
+    extension: '.xlsx',
+    periodo: PERIODO_DIA,
   },
   {
     id: 'dia-matematica',
@@ -40,17 +107,30 @@ export const TIPOS_CARGA: TipoCarga[] = [
     fuente: 'dia',
     area: 'matematica',
     niveles: NIVELES_DIA,
-    momentos: MOMENTOS_DIA,
+    extension: '.xlsx',
+    periodo: PERIODO_DIA,
   },
-  { id: 'letrapps', etiqueta: 'Letrapps', descripcion: 'Velocidad lectora.', fuente: null, niveles: TODOS_LOS_NIVELES },
-  { id: 'sepa', etiqueta: 'SEPA', descripcion: 'Resultados de 2° básico.', fuente: null, niveles: ['2'] },
-  { id: 'asistencia', etiqueta: 'Asistencia', descripcion: 'Exportación de Mi Aula.', fuente: null, niveles: TODOS_LOS_NIVELES },
-  { id: 'notas', etiqueta: 'Notas', descripcion: 'Exportación de Mi Aula.', fuente: null, niveles: TODOS_LOS_NIVELES },
+  {
+    id: 'asistencia',
+    etiqueta: 'Asistencia',
+    descripcion: 'Registro de asistencia mensual de Mi Aula (.pdf) de cada curso.',
+    fuente: 'miAulaAsistencia',
+    niveles: NIVELES_BASICA,
+    extension: '.pdf',
+    periodo: {
+      tipo: 'mes',
+      etiqueta: 'Mes',
+      opciones: mesesEscolares,
+      porDefecto: (anio) => mesPorDefecto(anio),
+    },
+  },
+  { id: 'letrapps', etiqueta: 'Letrapps', descripcion: 'Velocidad lectora.', fuente: null, niveles: TODOS_LOS_NIVELES, extension: '.pdf' },
+  { id: 'sepa', etiqueta: 'SEPA', descripcion: 'Resultados de 2° básico.', fuente: null, niveles: ['2'], extension: '.pdf' },
+  { id: 'notas', etiqueta: 'Notas', descripcion: 'Exportación de Mi Aula.', fuente: null, niveles: TODOS_LOS_NIVELES, extension: '.pdf' },
 ]
 
 export const NOMBRE_AREA = { lenguaje: 'Lectura', matematica: 'Matemática' } as const
 
-/** Ejes de Lectura del DIA, como los guarda el backend (cargas/parsers/dia.parser.ts). Los OA de Matemática se muestran tal cual. */
 export const NOMBRE_EJE: Record<string, string> = {
   localizar: 'Localizar',
   interpretarRelacionar: 'Interpretar y relacionar',

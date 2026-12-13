@@ -9,6 +9,7 @@ interface Props {
   deshabilitada: boolean
   alElegirArchivo: (archivo: File) => void
   alResolver: (fila: number, alumnoId: string | null) => void
+  extension: string
 }
 
 const DESCARTAR = 'descartar'
@@ -157,7 +158,7 @@ function FilasDudosas({ cursoId, dudosas, ocupados, resoluciones, deshabilitada,
   )
 }
 
-export function TarjetaCurso({ curso, estado, deshabilitada, alElegirArchivo, alResolver }: Props) {
+export function TarjetaCurso({ curso, estado, extension, deshabilitada, alElegirArchivo, alResolver }: Props) {
   const vista = apariencia(estado)
   const bloqueada = deshabilitada || estado.tipo === 'verificando'
 
@@ -200,7 +201,7 @@ export function TarjetaCurso({ curso, estado, deshabilitada, alElegirArchivo, al
         {estado.tipo === 'pendiente' ? 'Subir' : 'Cambiar'}
         <input
           type="file"
-          accept=".xlsx"
+          accept={extension}
           className="sr-only"
           disabled={bloqueada}
           aria-label={`Archivo de ${curso.nombre}`}

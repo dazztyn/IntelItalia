@@ -1,9 +1,7 @@
 @import 'tailwindcss';
 
-/* Modo oscuro por clase: el botón de tema agrega o quita `dark` en <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Paleta de la escuela. Tailwind crea las clases solas: bg-italia-verde, text-tinta… */
 @theme {
   --color-italia-verde: #008c45;
   --color-italia-blanco: #f4f5f0;
@@ -33,9 +31,5 @@
   html.modo-senalar
     :is(h1, h2, h3, h4, h5, h6, p, li, th, td, dt, dd, label, legend, caption, figcaption, button, a, summary, select, [role='img']):not([data-no-leer], [data-no-leer] *):hover {
     @apply rounded-sm outline-2 outline-offset-2 outline-dashed outline-current;
-  }
-  html.modo-senalar
-    :is(h1, h2, h3, h4, h5, h6, p, li, th, td, dt, dd, label, legend, caption, figcaption, button, a, summary, select, [role='img']):not([data-no-leer], [data-no-leer] *):hover {
-    @apply rounded-sm outline-2 outline-offset-2 outline-dashed outline-verde-texto;
   }
 }
