@@ -176,7 +176,8 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   nombreNormalizado: "ANA MARIA PEREZ SOTO",  // calculado: sin tildes, mayúsculas, palabras ordenadas
   fechaNacimiento: ISODate,      // ⏳ solo si Mi Aula la exporta y se usa
   matriculas: [
-    { anio: 2026, cursoId: ObjectId, estado: "activa" }   // activa | retirada | trasladada
+    { anio: 2026, cursoId: ObjectId, estado: "activa",   // activa | retirada | trasladada
+      fechaIngreso: ISODate, fechaRetiro: null }          // de la nómina del SIGE; null si se ingresó a mano
   ],
   pie: {                       // ⚠️ dato sensible: solo roles autorizados (ver sección 7)
     participa: true,
@@ -192,14 +193,14 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   - `nombreNormalizado` no depende del orden de nombres y apellidos: "Pérez Soto Ana María" y "Ana María Pérez Soto" dan la misma clave. Sirve para identificar al alumno en fuentes sin RUT;
   - `pie` tiene `select: false`: **no aparece en ninguna consulta** salvo que se pida explícitamente (`AlumnosService.obtenerDatosPie`), que solo se usará detrás del permiso `pie.ver`;
   - los alumnos se listan por curso con `GET /api/cursos/:id/alumnos` (sección 3.2), y la ficha de cada uno se obtiene con `GET /api/alumnos/:id` (sección 9.1).
-- **Ingreso manual y corrección:** para alumnos que llegan a mitad de semestre, o mientras no exista la carga de la nómina del SIGE (sección 4.4). Los dos endpoints exigen `alumnos.gestionar` (hoy, solo la Directora) y el alcance por curso de la [sección 7.4](#74-alcance-por-curso):
+- **Ingreso manual y corrección:** para alumnos que llegan a mitad de semestre y todavía no salen en la nómina del SIGE (secciones 4.4 y 6.2.1). Los dos endpoints exigen `alumnos.gestionar` (hoy, solo la Directora) y el alcance por curso de la [sección 7.4](#74-alcance-por-curso):
 
 | Endpoint | Qué hace | Errores |
 |----------|----------|---------|
 | `POST /api/cursos/:id/alumnos` | Cuerpo `{ rut?, ipe?, nombres, apellidoPaterno, apellidoMaterno? }`. Crea al alumno con matrícula activa en el curso, en el año del curso. Si el RUT (o el IPE, si no hay RUT) ya existe, solo le agrega la matrícula y conserva sus datos. Responde 201 con los campos del listado y `existente` | 400 sin RUT ni IPE, con un RUT inválido o un cuerpo mal formado; 403 fuera del alcance; 404 si el curso no existe; 409 si ya tiene matrícula activa ese año, en este curso o en otro |
 | `PATCH /api/alumnos/:id` | Cuerpo con cualquiera de esos campos; `rut`, `ipe` y `apellidoMaterno` aceptan `null`. Se guarda con `save()`, que recalcula `nombreNormalizado` y vuelve a validar. Responde con los campos del listado | 400 sin campos, o si queda sin RUT ni IPE; 403 si ninguna matrícula está en su alcance; 404 si no existe; 409 si el RUT o IPE es de otro alumno |
 
-  - **Asistencia:** no se guarda una fecha de ingreso. Mi Aula entrega 0 y 0 en los meses sin matrícula (sección 4.4), y el % del semestre suma solo los meses con datos. ⏳ Falta confirmar cómo cuenta Mi Aula a un alumno que entra a mitad de mes.
+  - **Asistencia:** el cálculo no usa la fecha de ingreso de la matrícula. Mi Aula entrega 0 y 0 en los meses sin matrícula (sección 4.4), y el % del semestre suma solo los meses con datos. ⏳ Falta confirmar cómo cuenta Mi Aula a un alumno que entra a mitad de mes.
   - **Auditoría:** `alumno.ingresar` y `alumno.corregir`, solo con identificadores.
   - **Alias:** apuntan al `alumnoId`, así que corregir un nombre no los rompe.
   - ⏳ Retiro, traslado y cambio de curso: todavía no tienen endpoint.
@@ -500,7 +501,7 @@ Resultados **agregados de la escuela**, sin datos por alumno.
 | Colección | Campos principales | Notas |
 |-----------|-------------------|-------|
 | `observaciones` | `alumnoId`, `autorId`, `tipo` (pedagogica, convivencia, psicosocial, pie, general), `texto`, `confidencial`, `fecha` | Las de tipo `psicosocial` y `pie` son **sensibles**. Para **crearlas o verlas** hay que tener `observaciones.verPsicosocial` o `pie.ver`, respectivamente. Sin esos permisos solo se crean las de tipo `pedagogica`, `convivencia` y `general` |
-| `cargas` | `fuente` (miAulaNotas, miAulaAsistencia, letrapps, dia, sepa, simce), `nombreArchivo`, `usuarioId`, `estado`, `filasTotales`, `filasOk`, `errores[]` (`fila`, `campo`, `mensaje`), `iniciadaEn`, `finalizadaEn` | El archivo original **no** se conserva después de procesarlo |
+| `cargas` | `fuente` (miAulaNotas, miAulaAsistencia, letrapps, dia, nominaSige, sepa, simce), `nombreArchivo`, `usuarioId`, `estado`, `filasTotales`, `filasOk`, `errores[]` (`fila`, `campo`, `mensaje`), `iniciadaEn`, `finalizadaEn` | El archivo original **no** se conserva después de procesarlo |
 | `usuarios` | `correo`, `nombre`, `rol`, `cursoIds[]`, `activo`, `ultimoAcceso` | Lista blanca: sin documento aquí no hay acceso. `cursoIds` son los cursos asignados; se usan cuando el rol tiene `alcance: "cursosAsignados"` |
 | `roles` | `codigo`, `nombre`, `jerarquia`, `alcance` (`escuela` \| `cursosAsignados`), `permisos[]` | Editables por la Directora. `alcance` limita los datos que ve el rol (ver [sección 7.4](#74-alcance-por-curso)) |
 | `aliasNombres` | `fuente`, `cursoId`, `clave`, `alumnoId`, `creadoPor` | Lo que el usuario resolvió en la vista previa de una carga (sección 6.2). Único por `{ fuente, cursoId, clave }`. `clave` es el nombre normalizado, no el texto del archivo |
@@ -599,9 +600,9 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
   - cómo sigue un curso de más de una página. En otros documentos de la escuela, la tabla sigue sin repetir el encabezado. El lector debe aceptar las dos formas, como el de la asistencia.
 - **Implementación:**
   - **Listo (PGT-22, parte 1):** el lector (`cargas/parsers/nomina-sige.parser.ts`) y el generador de nóminas ficticias (`npm run nomina-ficticia -- 3 2026`). El IPE se valida solo en formato (⏳ DV).
-  - **Pendiente (parte 2), después del refactor del backend:** la estrategia de carga, las fechas en `Matricula` y el retiro.
-  - No usa la identificación por nombre de `ProcesadorCargaBase`: identifica por RUN o IPE y crea o matricula alumnos con la lógica de `AlumnosService.ingresarEnCurso`.
-  - Además marca los retiros. Para guardar las fechas de ingreso y retiro, `Matricula` necesita campos nuevos (⏳ decidir).
+  - **Listo (PGT-22, parte 2):** la carga en el backend (fuente `nominaSige`, sección 6.2.1), que crea y matricula por RUN o IPE, marca los retiros y guarda `fechaIngreso` y `fechaRetiro` en la matrícula.
+  - ⏳ Falta la pestaña del frontend.
+  - Los nombres se guardan **tal como vienen, en mayúsculas**. A un alumno que ya existe no se le cambian.
 
 #### Asistencia mensual (Mi Aula)
 
@@ -808,7 +809,7 @@ Una alerta que deja de cumplirse se **cierra automáticamente** y queda en el hi
 - **Un parser por fuente:** nómina del SIGE, Mi Aula notas, Mi Aula asistencia, Letrapps, DIA y SEPA. La nómina del SIGE, la asistencia de Mi Aula, Letrapps y el DIA ya tienen formato conocido (sección 4.4). ⏳ Las notas de Mi Aula y SEPA siguen pendientes de formato. El SIMCE se ingresa a mano.
 - **Vista previa:** antes de confirmar, el usuario puede validar el archivo y ver cuántas filas se cargarían y qué errores hay, sin guardar nada.
 - **Validación del RUT:** se normaliza (quita puntos, espacios y pasa el DV a mayúscula) y se valida el dígito verificador. Un RUT inválido es error de fila, no de todo el archivo.
-- **Alumnos:** un alumno que no existe se crea desde la carga de la **nómina del SIGE**, que es la fuente oficial de matrícula y la única que trae el RUN (formato en la sección 4.4; ⏳ carga pendiente). Las cargas de Mi Aula y de evaluaciones externas **no** crean alumnos.
+- **Alumnos:** un alumno que no existe se crea desde la carga de la **nómina del SIGE**, que es la fuente oficial de matrícula y la única que trae el RUN (formato en la sección 4.4, carga en la 6.2.1). Las cargas de Mi Aula y de evaluaciones externas **no** crean alumnos.
 - **Identificación en evaluaciones externas** (Letrapps, DIA, SEPA), que no traen RUT (sección 4.4). El alumno se busca entre **todos los matriculados en el curso** ese año, incluidos los retirados y trasladados (rindieron mientras estaban en el curso), en este orden:
   1. por RUT, si el archivo lo trae;
   2. por **nombre normalizado**: sin tildes ni signos, en mayúsculas, con espacios simples y sin importar el orden de nombres y apellidos;
@@ -830,9 +831,25 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 - **`estrategias/dia.estrategia.ts`** (`DiaEstrategia`) aporta lo propio del DIA: leer el archivo con `parsers/dia.parser.ts` (busca las filas por su texto, "Curso", "Fecha de descarga", "Nombre del Estudiante", y no por número fijo), armar los datos de la vista previa y guardar en `resultadosEvaluacion`.
 - **`estrategias/mi-aula-asistencia.estrategia.ts`** (`MiAulaAsistenciaEstrategia`, PGT-8): lee el PDF con `parsers/asistencia.parser.ts` (`pdfjs-dist` 3, con `isEvalSupported: false`) y guarda en `asistencias`. Ubica las columnas por el texto del encabezado de la página 1 y agrupa cada fila desde su N°, porque los nombres largos ocupan dos líneas. El **momento** de la carga es el mes del archivo (`"2026-09"`) y el **área** es `null`.
 - **`estrategias/letrapps.estrategia.ts`** (`LetrappsEstrategia`, PGT-11): lee el PDF con `parsers/letrapps.parser.ts` (comparte con la asistencia el extractor de texto `parsers/pdf.ts`) y guarda en `resultadosEvaluacion` con área `lenguaje` y `resultados: { ppm, velocidad, calidad, textoLeido }`. El usuario elige el **año** (`anio`, porque el archivo no lo trae) y la **medición** (`momento`), que se compara con la "Medición N° X" del archivo. Las categorías se guardan como en la sección 3.6; una desconocida es error de esa fila.
-- Cada estrategia decide dónde guarda (`guardarFilas`). La nómina del SIGE no podrá usar este flujo tal cual: identifica por RUN y crea alumnos.
-- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; Letrapps: `cargas.evaluaciones` y `.pdf`; la asistencia: `cargas.asistencia` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
+- Cada estrategia que extiende la base decide dónde guarda (`guardarFilas`).
+- **`estrategias/nomina-sige.estrategia.ts`** (`NominaSigeEstrategia`, PGT-22): **no** extiende la base, porque identifica por RUN o IPE y crea alumnos (ver abajo).
+- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; Letrapps: `cargas.evaluaciones` y `.pdf`; la asistencia: `cargas.asistencia` y `.pdf`; la nómina: `alumnos.gestionar` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
 - **Alias de nombres** (sección 6.2): `ProcesadorCargaBase` busca primero el alias de la fuente y el curso y, si no hay, por nombre. Un alias solo vale mientras el alumno siga matriculado en el curso ese año. Al confirmar, cada fila resuelta con un alumno guarda su alias; las descartadas (`null`) no.
+
+**Nómina del SIGE (PGT-22).** `AlumnosService.planificarNomina` decide qué hacer con cada fila, sin guardar nada (vista previa y confirmación), y `aplicarNomina` lo guarda con `save()`. El **año** es `anio` o, si no viene, el de las fechas de incorporación. El curso y el alcance se revisan como en las demás cargas.
+
+| Situación del alumno (por RUT o IPE) | `accion` |
+|--------------------------------------|----------|
+| No existe | `crear`, con la matrícula `activa`, o `retirada` si trae "RET." |
+| Matriculado en este curso ese año, con las mismas fechas y estado | `sinCambios` |
+| Matriculado en este curso ese año, con fechas o estado distintos | `actualizar` (pasa a `retirada` si ahora trae "RET.", o vuelve a `activa` si ya no) |
+| Sin matrícula en este curso ese año | `matricular` |
+| Con matrícula **activa en otro curso** ese año y la fila no es un retiro | `error`: se resuelve cargando primero la nómina de ese curso. La carga nunca toca otro curso |
+| El mismo RUN o IPE en dos filas del archivo | la segunda es `error` |
+
+- Un alumno que ya existe **conserva sus datos**. Si el nombre del SIGE es distinto, la fila trae `nombreDistinto: true` y se corrige con `PATCH /api/alumnos/:id`.
+- No hay filas dudosas: `resoluciones` se ignora. `filasOk` no cuenta las filas `sinCambios`, así que una nómina repetida queda con `filasOk: 0` (y como `fallida` si además tiene alguna fila con error).
+- La matrícula **no** guarda el `cargaId` (excepción a la trazabilidad de la sección 6.2). La carga queda auditada como `carga.crear`, sin un registro por alumno.
 
 **Desviaciones del flujo de la sección 6.1, aceptadas para la presentación:**
 
@@ -843,7 +860,7 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 
 | Endpoint | Recibe | Responde |
 |----------|--------|----------|
-| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (`dia` \| `letrapps` \| `miAulaAsistencia`), `momento` (obligatorio en el DIA: `diagnostico` \| `monitoreo` \| `cierre`; y en Letrapps: `medicion1` \| `medicion2` \| `medicion3`; la asistencia lo toma del archivo), `anio` (solo Letrapps, obligatorio; las otras fuentes lo ignoran) | 200 con la vista previa (abajo). **No guarda nada** |
+| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (`dia` \| `letrapps` \| `miAulaAsistencia` \| `nominaSige`), `momento` (obligatorio en el DIA: `diagnostico` \| `monitoreo` \| `cierre`; y en Letrapps: `medicion1` \| `medicion2` \| `medicion3`; la asistencia lo toma del archivo y la nómina no lo usa), `anio` (Letrapps, obligatorio; nómina, opcional; las otras fuentes lo ignoran) | 200 con la vista previa (abajo). **No guarda nada** |
 | `POST /api/cargas` | lo mismo + `resoluciones` (opcional, JSON como texto) | 201 con la carga: `{ id, fuente, nombreArchivo, cursoId, anio, momento, area, estado, filasTotales, filasOk, errores: [{ fila, campo, mensaje }], iniciadaEn, finalizadaEn }` |
 | `GET /api/cargas` | — | Las últimas 50 cargas de las fuentes y cursos del usuario, como arriba pero sin `errores` |
 | `GET /api/cargas/:id` | — | Una carga con sus `errores` |
@@ -869,8 +886,10 @@ Vista previa:
 
 - **Asistencia de Mi Aula:** `area: null`, `momento: "2026-09"` (el mes del archivo), `ejes: []` y, en cada fila, `resultados: { "periodo": "2026-09", "diasPresente": 15, "diasTrabajados": 17, "porcentaje": 88.2 }`. Una fila con 0 y 0 viene como `sinResultado`. La carga queda con el mismo `momento` y `area: null`.
 - **Letrapps:** `area: "lenguaje"`, `momento: "medicion1"`, `ejes: []` y, en cada fila, `resultados: { "ppm": 66, "velocidad": "lenta", "calidad": "palabraAPalabra", "textoLeido": "Cómo plantar un árbol" }`. "No Lector" con 0 ppm es un resultado; una fila sin PPM viene como `sinResultado`.
+- **Nómina del SIGE:** `area: null`, `momento: "nomina"`, `ejes: []`, `candidatos: []` y, en cada fila, `resultados: { "accion": "crear", "rut": "12345678-5", "ipe": null, "apellidoPaterno": "PÉREZ", "apellidoMaterno": "SOTO", "nombres": "ANA MARÍA", "fechaIngreso": "2026-03-01", "fechaRetiro": null, "nombreDistinto": false }`. El `estado` es `nuevo` (se va a crear), `encontrado` (ya existe) o `error`.
 - **`resultados`** es lo que se va a guardar, y su forma depende de la fuente (sección 3.6). `porcentajesPorEje` y `porcentajeLogro` son los mismos datos para el DIA y quedan **obsoletos**: el frontend debe pasar a leer `resultados`. En otras fuentes vendrán en `null`.
 - **`estado` de cada fila:**
+  - `nuevo`: solo la nómina; el alumno se va a crear;
   - `encontrado`: un solo alumno coincide, o se identificó por un alias (`porAlias: true`);
   - `ambiguo`: varios coinciden, y están en `candidatos`;
   - `noEncontrado`: nadie coincide. El frontend ofrece los alumnos del curso con `GET /api/cursos/:id/alumnos`;
@@ -879,7 +898,7 @@ Vista previa:
 - **`resoluciones`:** `{ "<fila>": "<alumnoId>" | null }`, solo para las filas dudosas. `null` descarta la fila. El alumno elegido tiene que estar matriculado en el curso. Una fila `ambiguo` o `noEncontrado` sin resolver queda como error de la carga.
 - **`estado` de la carga:** `completada` (sin errores), `completadaConErrores` o `fallida` (no se guardó ninguna fila).
 - **Errores de la petición:**
-  - 400: falta el archivo, no tiene la extensión de la fuente, `fuente` o `momento` no son válidos, en Letrapps falta `anio` o la medición del archivo no es la elegida, el archivo no tiene el formato de la fuente, el curso no existe ese año o las `resoluciones` están mal formadas;
+  - 400: falta el archivo, no tiene la extensión de la fuente, `fuente` o `momento` no son válidos, en Letrapps falta `anio` o la medición del archivo no es la elegida, en la nómina no se puede deducir el año o no es el de `anio`, el archivo no tiene el formato de la fuente, el curso no existe ese año o las `resoluciones` están mal formadas;
   - 403: falta el permiso de la fuente, o la carga o el curso están fuera del alcance;
   - 413: el archivo supera 5 MB.
 - **Auditoría:** cada carga confirmada registra `carga.crear`.

@@ -26,8 +26,9 @@ export class CargaDto {
   momento?: string;
 
   /**
-   * Solo Letrapps, que no trae el año en el archivo. El DIA lo saca de la fecha de
-   * descarga y la asistencia, del encabezado: ambas lo ignoran.
+   * Letrapps (obligatorio: el archivo no trae el año) y la nómina del SIGE
+   * (opcional: se deduce de las fechas de incorporación). El DIA lo saca de la
+   * fecha de descarga y la asistencia, del encabezado: ambas lo ignoran.
    */
   @IsOptional()
   @Type(() => Number)
