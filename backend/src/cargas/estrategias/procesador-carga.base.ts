@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { AlumnoDocument } from '../../alumnos/alumno.schema';
 import { AlumnosService } from '../../alumnos/alumnos.service';
 import type { UsuarioAutorizado } from '../../comun/autorizacion';
+import { sugerirCandidatosSimilares } from '../../comun/similitud-nombre';
 import { claveNombre } from '../../comun/texto';
 import { CursoDocument } from '../../cursos/curso.schema';
 import { CursosService } from '../../cursos/cursos.service';
@@ -13,19 +14,19 @@ import type {
 } from '../interfaces/alias-nombre.interface';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
 import {
-  DatosFilaVistaPrevia,
-  FilaVistaPrevia,
-  VistaPrevia,
-} from '../interfaces/vista-previa.interface';
-import { AliasNombresRepository } from '../repositorios/alias-nombres.repository';
-import { ErrorFila, FuenteCarga } from '../schemas/carga.schema';
-import {
   DatosParseados,
   EstrategiaCarga,
   FilaAprobada,
   FilaExtraida,
   ResultadoProcesamientoCarga,
 } from '../interfaces/estrategia-carga.interface';
+import {
+  DatosFilaVistaPrevia,
+  FilaVistaPrevia,
+  VistaPrevia,
+} from '../interfaces/vista-previa.interface';
+import { AliasNombresRepository } from '../repositorios/alias-nombres.repository';
+import { ErrorFila, FuenteCarga } from '../schemas/carga.schema';
 import { resolverCursoAutorizado } from './resolver-curso-autorizado';
 
 export abstract class ProcesadorCargaBase<
@@ -160,7 +161,7 @@ export abstract class ProcesadorCargaBase<
     }
 
     const filas = parseado.filas.map((fila) =>
-      this.identificar(fila, mapaPorNombre, porId, alias),
+      this.identificar(fila, alumnosCurso, mapaPorNombre, porId, alias),
     );
 
     const vistaPrevia: VistaPrevia = {
@@ -274,10 +275,12 @@ export abstract class ProcesadorCargaBase<
 
   /**
    * Identifica al alumno de una fila (sección 6.2): primero por lo que alguien
-   * resolvió en una carga anterior (alias) y, si no, por nombre.
+   * resolvió en una carga anterior (alias), luego por nombre exacto y, si no
+   * hay coincidencia, sugiere los más parecidos del curso.
    */
   private identificar(
     fila: FilaExtraida<TDatos>,
+    alumnosCurso: readonly AlumnoDocument[],
     mapaPorNombre: Map<string, AlumnoDocument[]>,
     porId: Map<string, AlumnoDocument>,
     alias: MapaAliasNombres,
@@ -319,10 +322,24 @@ export abstract class ProcesadorCargaBase<
       };
     }
 
+    if (candidatos.length > 1) {
+      return {
+        ...base,
+        estado: 'ambiguo',
+        candidatos,
+      };
+    }
+
+    const sugerencias = sugerirCandidatosSimilares(
+      fila.nombre,
+      alumnosCurso,
+      (alumno) => alumno.nombreNormalizado,
+    ).map(comoCandidato);
+
     return {
       ...base,
-      estado: candidatos.length === 0 ? 'noEncontrado' : 'ambiguo',
-      candidatos,
+      estado: 'noEncontrado',
+      candidatos: sugerencias,
     };
   }
 }

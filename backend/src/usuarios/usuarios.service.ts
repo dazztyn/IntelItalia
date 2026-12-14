@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -13,6 +14,7 @@ import {
   type NuevoRegistroAuditoria,
 } from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
+import { CachePuerto } from '../comun/cache/cache.puerto';
 import { ErrorRegistroDuplicado } from '../comun/errores-persistencia';
 import { VariablesEntorno } from '../configuracion/validacion';
 import {
@@ -22,8 +24,13 @@ import {
 import { Permiso, ROLES_INICIALES } from './permisos';
 import { RolesRepository } from './repositorios/roles.repository';
 import { UsuariosRepository } from './repositorios/usuarios.repository';
-import { RolDocument } from './schemas/rol.schema';
+import { Rol, RolDocument } from './schemas/rol.schema';
 import { UsuarioDocument } from './schemas/usuario.schema';
+
+type RolEnCache = Pick<Rol, 'codigo' | 'alcance' | 'permisos'>;
+
+const TTL_CACHE_ROL_SEGUNDOS = 300;
+const claveCacheRol = (codigo: string) => `rol:${codigo}`;
 
 @Injectable()
 export class UsuariosService implements OnModuleInit {
@@ -32,6 +39,7 @@ export class UsuariosService implements OnModuleInit {
     private readonly rolesRepo: RolesRepository,
     private readonly configuracion: ConfigService<VariablesEntorno, true>,
     private readonly eventos: EventEmitter2,
+    @Optional() private readonly cache?: CachePuerto,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -45,8 +53,17 @@ export class UsuariosService implements OnModuleInit {
     }
   }
 
-  asegurarRolesIniciales(): Promise<number> {
-    return this.rolesRepo.asegurarRolesIniciales(ROLES_INICIALES);
+  async asegurarRolesIniciales(): Promise<number> {
+    const creados =
+      await this.rolesRepo.asegurarRolesIniciales(ROLES_INICIALES);
+    if (this.cache) {
+      await Promise.all(
+        ROLES_INICIALES.map((rol) =>
+          this.cache!.eliminar(claveCacheRol(rol.codigo)),
+        ),
+      );
+    }
+    return creados;
   }
 
   crear(datos: DatosCrearUsuario): Promise<UsuarioDocument> {
@@ -159,6 +176,8 @@ export class UsuariosService implements OnModuleInit {
       throw new NotFoundException(`El rol '${codigo}' no existe`);
     }
 
+    await this.cache?.eliminar(claveCacheRol(rol.codigo));
+
     this.auditar({
       usuarioId: usuarioActualId ?? null,
       accion: 'rol.actualizarPermisos',
@@ -192,7 +211,7 @@ export class UsuariosService implements OnModuleInit {
   ): Promise<UsuarioAutorizado | null> {
     if (!usuario || !usuario.activo) return null;
 
-    const rol = await this.rolesRepo.buscarPorCodigo(usuario.rol);
+    const rol = await this.obtenerRolParaAutorizacion(usuario.rol);
     if (!rol) return null;
 
     return {
@@ -204,6 +223,25 @@ export class UsuariosService implements OnModuleInit {
       permisos: rol.permisos,
       cursoIds: usuario.cursoIds,
     };
+  }
+
+  private async obtenerRolParaAutorizacion(
+    codigo: string,
+  ): Promise<RolEnCache | null> {
+    const clave = claveCacheRol(codigo);
+    const cacheado = await this.cache?.obtener<RolEnCache>(clave);
+    if (cacheado) return cacheado;
+
+    const rol = await this.rolesRepo.buscarPorCodigo(codigo);
+    if (!rol) return null;
+
+    const resumen: RolEnCache = {
+      codigo: rol.codigo,
+      alcance: rol.alcance,
+      permisos: rol.permisos,
+    };
+    await this.cache?.guardar(clave, resumen, TTL_CACHE_ROL_SEGUNDOS);
+    return resumen;
   }
 
   private auditar(datos: Omit<NuevoRegistroAuditoria, 'fecha'>): void {

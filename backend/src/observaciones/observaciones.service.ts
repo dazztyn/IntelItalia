@@ -9,16 +9,24 @@ import { AlumnosService } from '../alumnos/alumnos.service';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { ErrorValidacionPersistencia } from '../comun/errores-persistencia';
 import { tieneAccesoACurso } from '../usuarios/alcance';
+import type { Permiso } from '../usuarios/permisos';
 import type { DatosCrearObservacion } from './interfaces/datos-observacion.interface';
-import type { TipoObservacion } from './observacion.schema';
+import { TIPOS_OBSERVACION, type TipoObservacion } from './observacion.schema';
 import { ObservacionesRepository } from './repositorios/observaciones.repository';
+
+/** Permiso adicional requerido para crear o leer tipos de observación sensibles. */
+const PERMISO_POR_TIPO: Partial<Record<TipoObservacion, Permiso>> = {
+  psicosocial: 'observaciones.verPsicosocial',
+  pie: 'pie.ver',
+};
 
 export function tiposObservacionVisibles(
   usuario: Pick<UsuarioAutorizado, 'permisos'>,
 ): TipoObservacion[] {
-  return usuario.permisos.includes('observaciones.verPsicosocial')
-    ? ['general', 'psicosocial']
-    : ['general'];
+  return TIPOS_OBSERVACION.filter((tipo) => {
+    const permiso = PERMISO_POR_TIPO[tipo];
+    return !permiso || usuario.permisos.includes(permiso);
+  });
 }
 
 @Injectable()
@@ -34,12 +42,10 @@ export class ObservacionesService {
     usuario: UsuarioAutorizado,
   ) {
     const tipo: TipoObservacion = entrada.tipo ?? 'general';
-    if (
-      tipo === 'psicosocial' &&
-      !usuario.permisos.includes('observaciones.verPsicosocial')
-    ) {
+    const permisoRequerido = PERMISO_POR_TIPO[tipo];
+    if (permisoRequerido && !usuario.permisos.includes(permisoRequerido)) {
       throw new ForbiddenException(
-        'No tiene permiso para registrar observaciones psicosociales',
+        `No tiene permiso para registrar observaciones de tipo ${tipo}`,
       );
     }
 
