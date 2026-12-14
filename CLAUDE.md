@@ -127,10 +127,10 @@ Despliegue: Docker Compose (`docker-compose.yml`; `docker-compose.dev.yml` para 
 |------|--------------------------|-----------|
 | Base | Infraestructura y CI (PGT-42); entidades `cursos`, `asignaturas`, `alumnos` y `npm run semilla` (PGT-43); creación de cursos por año (`POST /api/cursos` y `/api/cursos/preparar-anio`); ingreso manual de alumnos (`POST /api/cursos/:id/alumnos`) y corrección (`PATCH /api/alumnos/:id`), con `alumnos.gestionar`; retiros y fechas de la matrícula desde la nómina del SIGE (PGT-22) | Retiro, traslado y cambio de curso a mano |
 | Acceso | Roles y permisos (PGT-7), login con Google (PGT-6) y administración de usuarios: `/api/usuarios` (PGT-51) | Otros 7 roles; pantallas de administración |
-| Lectura | `GET /api/cursos`, `GET /api/cursos/:id/alumnos` (PGT-56/57) y la ficha `GET /api/alumnos/:id` con auditoría (PGT-9); en la ficha, asistencia por semestre, semáforo y alertas, y resumen de curso `GET /api/cursos/:id/resumen` (PGT-27; semáforo y alertas con `alertas.ver`); `GET /api/dashboard` con asistencia y semáforo en total y por curso | Notas en la ficha y promedios en el dashboard (pendientes de Mi Aula) |
-| Cargas | Carga de evaluaciones externas con una estrategia por fuente (`cargas/estrategias/`), hoy el DIA y Letrapps (PDF, PGT-11): vista previa, confirmación, permiso y extensión por fuente, historial filtrado por fuente y curso, y alias de nombres (`/api/cargas`, PGT-54); colecciones `tiposEvaluacion`, `resultadosEvaluacion`, `cargas` y `aliasNombres`. Asistencia mensual de Mi Aula en PDF (fuente `miAulaAsistencia`, colección `asistencias`, PGT-8). Nómina del SIGE (fuente `nominaSige`, permiso `alumnos.gestionar`, PGT-22): crea y matricula por RUT o IPE | Lector de SEPA; notas de Mi Aula (pendiente 7); BullMQ |
+| Lectura | `GET /api/cursos`, `GET /api/cursos/:id/alumnos` (PGT-56/57) y la ficha `GET /api/alumnos/:id` con auditoría (PGT-9); en la ficha, asistencia por semestre, semáforo y alertas, y resumen de curso `GET /api/cursos/:id/resumen` (PGT-27; semáforo y alertas con `alertas.ver`); `GET /api/dashboard` con asistencia y semáforo en total y por curso | Notas en la ficha y promedios en el dashboard (cómo cargar las notas, por decidir después del MVP) |
+| Cargas | Carga de evaluaciones externas con una estrategia por fuente (`cargas/estrategias/`), hoy el DIA y Letrapps (PDF, PGT-11): vista previa, confirmación, permiso y extensión por fuente, historial filtrado por fuente y curso, y alias de nombres (`/api/cargas`, PGT-54); colecciones `tiposEvaluacion`, `resultadosEvaluacion`, `cargas` y `aliasNombres`. Asistencia mensual de Mi Aula en PDF (fuente `miAulaAsistencia`, colección `asistencias`, PGT-8). Nómina del SIGE (fuente `nominaSige`, permiso `alumnos.gestionar`, PGT-22): crea y matricula por RUT o IPE | Lector de SEPA; notas, por decidir después del MVP (pendiente 7); BullMQ |
 | Alertas | Motor en `backend/src/alertas/` con un evaluador por tipo, hoy solo asistencia por semestre; colecciones `reglasAlerta`, `alertas` y `estadosAlumno`; semáforo; recálculo del curso después de cada carga (evento `carga.confirmada`) y `npm run recalcular-alertas` (PGT-27) | Alertas de promedio (PGT-28), externas, cruzadas y de tendencia; seguimiento y cierre manual; edición de reglas; BullMQ; confirmar los meses de cada semestre |
-| Frontend | Login con Google y sesión real; layout con `Topbar` y `Sidebar` (menú según permisos) y TanStack Query. Rutas: `/` vista general (tabla de alumnos por curso con la API y dashboard con datos de ejemplo de `datos/ejemplo.ts`), `/alumnos/:id` ficha con los resultados del DIA y `/cargas` carga del DIA (permiso `cargas.evaluaciones`) | Dashboard con datos reales, administración y alertas |
+| Frontend | Login con Google y sesión real; layout con `Topbar` y `Sidebar` (menú según permisos) y TanStack Query. Rutas: `/` vista general (tabla de alumnos con semáforo y % de asistencia desde `/resumen`, resumen del curso y dashboard con datos reales de `GET /api/dashboard`); `/alumnos/:id` perfil del alumno (asistencia por semestre, semáforo, alertas y evaluaciones DIA y Letrapps; los datos PIE solo llegan con `pie.ver`); `/cargas` con DIA, Letrapps y asistencia (permiso `cargas.evaluaciones`); `/cursos` con los cursos, el ingreso manual de alumnos y la carga de la nómina del SIGE (permiso `alumnos.gestionar`) | Edición de alumnos (`PATCH`); pantallas de alertas y de administración de usuarios (están en el menú, sin ruta); SEPA y notas aparecen como "Pronto" en `/cargas` |
 
 ### Pendientes acordados (implementar después)
 
@@ -142,22 +142,69 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
 4. **Auditoría pendiente:** cambios de usuarios, roles y permisos, los 403 del guard, `GET /api/auditoria` (con `auditoria.ver`) y unificar los nombres de las acciones (`inicioSesion` y `accesoDenegado` conviven con `ficha.ver` y `carga.crear`).
 5. **Aviso del popup de Google** ("Cross-Origin-Opener-Policy would block the window.postMessage call"): no rompe el login. Se silencia con el encabezado `Cross-Origin-Opener-Policy: same-origin-allow-popups` en Vite y Nginx.
 6. **Año académico** (idea, sin decidir): colección `aniosAcademicos` con año vigente, fechas de los semestres y cierre, para no depender de la fecha del sistema y bloquear cargas en años cerrados. Los datos **no** se guardan dentro del año: ya están separados por `anio` y `periodo`.
-7. **Notas de Mi Aula y asistencia:**
-   - **Notas de Mi Aula:** confirmar que el PDF trae texto, preguntar si Mi Aula exporta a Excel o CSV (preferible) y conseguir una muestra **anonimizada**.
+7. **Notas y asistencia:**
+   - **Notas (⏳ por decidir después del MVP):**
+     - **El problema:** no hay forma de subirlas con la frecuencia necesaria. Mi Aula **no permite exportarlas**, y el único documento es el reporte semestral "Análisis de notas por curso" que arma la escuela (sección 4.4), que da solo dos datos por año.
+     - **Opción propuesta:** que la escuela arme un **Excel a partir de los registros de calificaciones de Mi Aula** y lo suba manualmente, con una frecuencia por acordar. Hay que definir con ella el formato (idealmente una plantilla propia con curso, N°, apellidos, nombres, Lenguaje y Matemática), quién lo llena y si trae promedios o notas parciales. **No se implementa con supuestos.**
+     - **Otra opción:** leer el reporte semestral tal como está (formato en la sección 4.4). Se identifican las columnas por su título, se buscan en las asignaturas del curso y se leen solo las de `area` `lenguaje` y `matematica`.
+     - **Mientras no se decida:** no hay carga de notas, ni PGT-28.
    - **Asistencia:** el lector (PGT-8, con `pdfjs-dist` 3) también sirve para la nómina y Letrapps. Falta la leyenda de las marcas de asistencia (atrasos, justificadas) y una muestra de PK y K.
-8. **Frontend del dashboard** (`/?vista=dashboard`): sigue con datos de ejemplo de `frontend/src/datos/ejemplo.ts`. La API ya existe (`GET /api/dashboard`, sección 9.3 de `ARQUITECTURA.md`): falta pasarlo a datos reales. Las tarjetas de notas quedan "pendiente de Mi Aula".
-9. **Ficha:** falta la sección "Notas: pendiente de Mi Aula".
-10. **Frontend de cargas:** pasar a leer `resultados` en la vista previa (`porcentajesPorEje` y `porcentajeLogro` quedaron obsoletos) y, opcionalmente, avisar cuando una fila se identificó por alias (`porAlias`).
-11. **Sugerir el alumno más parecido** (idea, después del MVP): hoy una fila `noEncontrado` llega sin `candidatos` y el frontend lista a todos los alumnos libres del curso, sin orden. Idea: que `ProcesadorCargaBase.identificar` llene `candidatos` con los alumnos del curso ordenados por parecido (p. ej. cuántas palabras de `claveNombre` comparten), para cubrir sobrenombres ("Josefita" / "Josefa"), errores de tipeo y un segundo nombre que falta en el archivo. Solo sugiere: el usuario sigue eligiendo, y el alias recuerda lo elegido.
-12. **Frontend de alumnos:** botón "Agregar alumno" en la tabla del curso (`POST /api/cursos/:id/alumnos`, avisar cuando responde `existente: true`) y edición de RUT, IPE y nombre desde la ficha (`PATCH /api/alumnos/:id`), ambos visibles solo con `alumnos.gestionar`. Más adelante, ofrecer "crear alumno" desde una fila `noEncontrado` de la vista previa.
-13. **Frontend de Letrapps:** la carga ya existe en la API (PGT-11). Activar la pestaña de `/cargas` (`fuente: 'letrapps'` en `datos/tiposCarga.ts` y en `FuenteCarga`), aceptar `.pdf` según el tipo, agregar el selector de medición, enviar `anio`, y mostrar PPM, velocidad y calidad en la vista previa y en la ficha (hoy la ficha muestra "—" para un resultado de Letrapps).
-14. **Frontend de alertas** (la API ya existe, PGT-27): en la ficha, asistencia por semestre, semáforo y alertas; en la tabla del curso, usar `GET /api/cursos/:id/resumen` para mostrar % de asistencia, semáforo y conteo (reemplaza datos de ejemplo). Sin `alertas.ver`, `semaforo`, `alertas`, `alertasActivas` y `conteo` **no vienen** (ajustar `api/types.ts`). `semaforo: null` es "sin datos", no verde.
-15. **Frontend de la nómina** (la API ya existe, PGT-22): pestaña "Nómina (SIGE)" en `/cargas` (`fuente: 'nominaSige'` en `datos/tiposCarga.ts` y en `FuenteCarga`), solo con `alumnos.gestionar` (la ruta `/cargas` y el menú hoy exigen `cargas.evaluaciones`), aceptar `.pdf` y enviar `anio` solo si el usuario lo elige. En la vista previa, mostrar `resultados.accion`, el estado `nuevo`, `nombreDistinto` y el `mensaje` de las filas con error; no hay `resoluciones`. Al confirmar, invalidar `['alumnos']` y `['cargas']`. Contrato en la sección 6.2.1 de `ARQUITECTURA.md`.
-16. **Casos conocidos de la nómina** (detalle en la sección 4.4 de `ARQUITECTURA.md`, "Casos conocidos"):
+8. **Notas en el frontend:** mientras no se decida cómo cargarlas (pendiente 7), el perfil y el dashboard deben mostrarlas como **"por definir"**, no como un dato que llegará desde Mi Aula. Revisar los textos "pendiente de Mi Aula".
+9. **Frontend de cargas:** pasar a leer `resultados` en la vista previa (`porcentajesPorEje` y `porcentajeLogro` quedaron obsoletos; `api/cargas.ts` todavía los usa) y, opcionalmente, avisar cuando una fila se identificó por alias (`porAlias`).
+10. **Sugerir el alumno más parecido** (idea, después del MVP): hoy una fila `noEncontrado` llega sin `candidatos` y el frontend lista a todos los alumnos libres del curso, sin orden. Idea: que `ProcesadorCargaBase.identificar` llene `candidatos` con los alumnos del curso ordenados por parecido (p. ej. cuántas palabras de `claveNombre` comparten), para cubrir sobrenombres ("Josefita" / "Josefa"), errores de tipeo y un segundo nombre que falta en el archivo. Solo sugiere: el usuario sigue eligiendo, y el alias recuerda lo elegido.
+11. **Frontend de alumnos:**
+    - falta la edición de RUT, IPE y nombre desde el perfil (`PATCH /api/alumnos/:id`), visible solo con `alumnos.gestionar`. El ingreso manual ya está en `/cursos`;
+    - más adelante, ofrecer "crear alumno" desde una fila `noEncontrado` de la vista previa.
+12. **Pantallas que faltan:** "Vista de alertas" (`alertas.ver`) y "Administrar usuarios" (`usuarios.gestionar`) están en el menú, pero sin ruta. La API de usuarios ya existe (`/api/usuarios`, PGT-51).
+13. **Alertas sin bloqueo** (sección 5):
+    - **Seguimiento y cierre manual** con `alertas.gestionar`: la conciliación ya respeta `enSeguimiento`, falta la API.
+    - **Tendencia de asistencia** entre semestres: un evaluador nuevo.
+    - **Edición de reglas por API** con `reglasAlerta.gestionar`, recalculando el año.
+14. **Casos conocidos de la nómina** (detalle en la sección 4.4 de `ARQUITECTURA.md`, "Casos conocidos"):
     - **IPE → RUN:** un alumno guardado con IPE que el SIGE ya trae con RUN se crea de nuevo y queda duplicado. Mientras no se arregle, agregarle el RUN con `PATCH /api/alumnos/:id` **antes** de confirmar la carga. Arreglo: si no se encuentra por RUN, buscar en el curso a un alumno con IPE y el mismo `claveNombre`, y avisar en la vista previa. **Hacerlo antes de cargar datos reales.**
     - **`cargaId` en la matrícula:** sin él no se sabe qué carga cambió cada matrícula ni se puede revertir una carga equivocada.
     - **Al mergear `rama-pablo`:** `NominaSigeEstrategia` necesita `firmaBytes` y la auditoría nueva.
     - **Retirados:** cerrar sus alertas al retirarlos. Hoy el motor solo recalcula a los activos.
+
+### Refactor del backend en curso (`rama-pablo`)
+
+Pablo refactoriza el backend en `rama-pablo`. El "Bloque 1" (`74f0803`) parte de `994c0b8` (PGT-27) y todavía no está en `master`. Cambia:
+
+- **Auditoría:** la centraliza en `comun/auditoria.ts` (`EVENTO_AUDITORIA_ACCESO`, `ACCIONES_AUDITORIA`, `RECURSOS_AUDITORIA` y `NuevoRegistroAuditoria`), audita los 403 del guard y los cambios de usuarios y roles (pendiente 4).
+- **Cargas:** revisa la firma binaria del archivo (`cargas/firmas-archivo.ts`, `firmaBytes`, obligatorio en `EstrategiaCarga`).
+
+**Lo que `master` agregó al backend después de `994c0b8`** y hay que integrar al refactor:
+
+| Cambio | Archivos |
+|--------|----------|
+| Dashboard | `alertas/dashboard.controller.ts`, `alertas/resumen-estados.ts` (`contarSemaforos`, `promedioAsistencia`, que también usa `resumen-curso.controller.ts`), `listarPorCursos` en `EstadosAlumnoRepository`, `test/dashboard.e2e-spec.ts` |
+| Nómina del SIGE, lector (PGT-22) | `cargas/parsers/nomina-sige.parser.ts`, `cargas/interfaces/archivo-nomina.interface.ts`, `semilla/nomina-ficticia.ts`, `semilla/generar-nomina.ts` y el script `nomina-ficticia` en `package.json` |
+| Nómina del SIGE, carga (PGT-22) | `cargas/estrategias/nomina-sige.estrategia.ts` (implementa `EstrategiaCarga` **sin** `ProcesadorCargaBase`); `planificarNomina` y `aplicarNomina` en `AlumnosService` (tipos en `alumnos/interfaces/nomina.interface.ts`); `fechaIngreso` y `fechaRetiro` en `Matricula`; `'nominaSige'` en `FUENTES_CARGA`; el estado `'nuevo'` en `EstadoFila`; `test/nomina.e2e-spec.ts` |
+
+**Al integrar:**
+
+- **`NominaSigeEstrategia`** necesita `firmaBytes = FIRMAS_ARCHIVO.PDF`. Sin eso no compila.
+- **Emisiones de `'auditoria.acceso'` que quedan en `master`** y hay que pasar a `EVENTO_AUDITORIA_ACCESO`:
+  - `alumnos.service.ts` (`auditar`: `alumno.ingresar` y `alumno.corregir`);
+  - `autenticacion.service.ts` (3 emisiones);
+  - `cargas.service.ts` (`carga.crear`);
+  - `fichas.service.ts` (`ficha.ver` y `accesoDenegado`).
+- **`'carga.confirmada'`** (`cargas.service.ts` → `alertas/alertas.listener.ts`) **no es auditoría**: recalcula alertas. Si se renombra, cambiar los dos lados.
+- **Contratos que usa el frontend** (no cambiarlos sin avisar):
+  - `/autenticacion` (`google`, `perfil`, `salir`);
+  - `GET` y `POST /cursos`, `GET` y `POST /cursos/:id/alumnos`, `GET /cursos/:id/resumen`;
+  - `GET` y `PATCH /alumnos/:id`;
+  - `GET /cargas`, `POST /cargas/vista-previa` y `POST /cargas`;
+  - `GET /dashboard`.
+
+  La forma de cada respuesta está en `ARQUITECTURA.md` (secciones 3.1, 6.2.1 y 9).
+- **Reglas que no cambian:**
+  - las capas controlador → servicio → repositorio, y los servicios sin `@InjectModel`;
+  - `save()` en vez de `updateOne` donde haya campos calculados;
+  - umbrales solo en `reglasAlerta`;
+  - errores de fila sin datos personales.
+- **Verificar** con `npm run lint:check`, `npm run build`, `npm test` y `npm run test:e2e` en `backend/`. Los e2e de `cargas`, `nomina`, `alertas`, `dashboard`, `fichas` y `alumnos` cubren los contratos de arriba.
+- **Finales de línea:** los archivos usan CRLF, y `sed -i` o Prettier pueden pasarlos a LF y ensuciar el diff.
 
 ### Cómo agregar una prueba nueva (evaluación externa)
 

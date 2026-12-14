@@ -56,6 +56,8 @@ Lo que la plataforma **debe centralizar y usar para emitir alertas**, siempre **
 
 La **prioridad** son las áreas de **Lenguaje y Matemática**.
 
+> **Notas: cómo cargarlas queda por decidir después del MVP.** Mi Aula no permite exportarlas, y el único documento disponible es un reporte semestral que arma la escuela (sección 4.4). Es demasiado espaciado para alertas oportunas. La opción propuesta es que la escuela suba **un Excel armado por ella a partir de los registros de calificaciones de Mi Aula**, con una frecuencia por acordar. El MVP centra las alertas en la asistencia y las evaluaciones externas.
+
 **Fuera del mínimo, pero contemplado en el diseño:**
 
 - **SIMCE:** solo entrega resultados agregados de la escuela, no por alumno. Irá en un módulo aparte, cuyo contenido está por definir. No se usa para las alertas individuales.
@@ -277,7 +279,7 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   cursoId: ObjectId,
   asignaturaId: ObjectId,
   periodo: "2026-S1",         // semestre: "2026-S1" | "2026-S2" (la escuela trabaja por semestres)
-  numeroEvaluacion: 3,        // ⏳ pendiente de formato (¿Mi Aula exporta notas parciales o solo promedios?)
+  numeroEvaluacion: 3,        // solo para notas parciales; ⏳ depende de cómo se decida cargar las notas (sección 4.4)
   tipo: "parcial",            // "parcial" | "promedioPeriodo" | "promedioFinal"
   nota: 5.4,                  // 1.0–7.0 (1° a 8° básico)
   concepto: null,             // PK/K: "L" (logrado) | "ML" (medianamente logrado) | "PL" (por lograr) ⏳
@@ -612,6 +614,42 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
 | **Refactor de `rama-pablo`** | Su rama exige `firmaBytes` en toda estrategia y cambia cómo se emite la auditoría. Al juntar las ramas, `NominaSigeEstrategia` **no compila** hasta adaptarla. | Nada: el CI corre build y tests en cada PR, así que el error se ve antes de mergear. | Declarar `firmaBytes = FIRMAS_ARCHIVO.PDF` y usar `EVENTO_AUDITORIA_ACCESO` (lo adapta Pablo). |
 | **Retirados con alertas** | El motor de alertas recalcula solo a los alumnos activos. Las alertas y el semáforo que un alumno tenía antes de su retiro quedan como estaban. | No afecta los listados, el resumen del curso ni el dashboard, que solo cuentan a los activos. La ficha del retirado sigue mostrando su último semáforo. | Cerrar las alertas de un alumno al retirarlo. |
 
+#### Notas: reporte semestral de la escuela
+
+> **⏳ Por decidir después del MVP (diciembre 2026):**
+>
+> - **El problema** no es leer un archivo, sino **conseguir las notas con la frecuencia necesaria**. La escuela las ingresa periódicamente en **Mi Aula**, pero Mi Aula **no permite exportarlas**. El único documento con notas por alumno es el **reporte semestral** descrito abajo, que arma la escuela. Se encontró en un drive compartido y su fuente no está confirmada. Con una sola carga por semestre, una alerta de rendimiento llegaría tarde.
+> - **Opción propuesta:** que la escuela arme **un Excel a partir de los registros de calificaciones de Mi Aula** y lo suba manualmente con la frecuencia que se acuerde (p. ej. mensual).
+>   - **Formato:** por definir con la escuela. Una plantilla propia, con curso, N° de lista, apellidos, nombres y un promedio o notas de Lenguaje y Matemática, sería lo más simple de leer y de llenar.
+>   - **Antes de implementarlo** hay que acordar quién la llena, cada cuánto y si trae promedios o notas parciales.
+> - **Otra opción:** leer el reporte semestral tal como está. El formato ya está descrito abajo, pero solo da dos datos por año.
+>
+> Mientras no se decida, **no hay carga de notas**. Por eso no hay alertas de rendimiento por área (PGT-28), ni notas en la ficha ni promedios en el dashboard.
+
+- **Formato:** PDF "ANÁLISIS DE NOTAS POR CURSO", uno por curso y semestre, carta vertical (612 × 792 pt). Tiene capa de texto. La muestra (8° A, primer semestre 2026) trae los nombres y las notas censurados.
+- **Encabezado:**
+  - "ESCUELA BÁSICA REPÚBLICA DE ITALIA" y "FECHA REPORTE: 18-06-2026", arriba a la izquierda;
+  - el título y "8° Básico A | PRIMER SEMESTRE 2026", que dan el curso, el semestre (`2026-S1`) y el año.
+  - La fecha muestra que el reporte puede ser de **mitad de semestre**: volver a cargarlo debe actualizar el promedio, no duplicarlo.
+- **Tabla, una fila por alumno:**
+
+| Columna | Ejemplo | Uso |
+|---------|---------|-----|
+| N° | 1 | n° de lista (solo de apoyo). Faltan números, probablemente de alumnos retirados |
+| APELLIDOS | PÉREZ SOTO (inventado) | identifica al alumno, junto con los nombres. No trae RUT |
+| NOMBRES | ANA MARÍA (inventado) | ídem |
+| Una columna por asignatura | 5.4 | el **promedio del semestre** en esa asignatura (`calificaciones.tipo: "promedioPeriodo"`, sección 3.4). **No** trae las notas parciales |
+| PROMEDIO | 5.7 | **no se lee** (se puede calcular) |
+| NOTAS DEFICIENTES | 3 | **no se lee** (minimización) |
+
+- **Asignaturas:**
+  - los títulos van **rotados en 90°**, cada uno como un texto con su posición x (p. ej. `LENGUA Y LITERATURA` en x 330 y `MATEMÁTICA` en x 408);
+  - **el orden cambia entre cursos**, así que las columnas se identifican **por el título**, nunca por la posición;
+  - cada título se busca en las asignaturas del curso (`nombresNormalizados`, sección 3.3), y para el MVP se leen solo las de `area` `lenguaje` o `matematica`. El catálogo ya reconoce "Lengua y Literatura" (7° y 8°) y "Lenguaje y Comunicación" (1° a 6°) como `LEN`, y "Matemática" como `MAT`.
+- **Valores:** nota con **punto decimal** (5.4). Una asignatura sin nota queda con la **celda en blanco**, que es "sin resultado", nunca 0.
+- **Pie de la tabla:** "PROMEDIOS DE CURSO POR ASIGNATURA" y los porcentajes por tramo (1–3,9; 4–4,9; 5–5,9; 6–7). El lector se detiene ahí, y no se guardan.
+- **Alcance:** 1° a 8° básico. ⏳ PK y K: no hay muestra (usan conceptos en vez de notas). Ningún nivel pasa de una página hoy, pero ⏳ no se sabe cómo sigue un curso más grande.
+
 #### Asistencia mensual (Mi Aula)
 
 - **Formato:** PDF "Registro de asistencia" (`RPTInformeAsistenciaMensual`), uno por curso y mes, A4 apaisado. Tiene capa de texto. Una tabla larga sigue en la página 2, que **no** repite el encabezado de columnas.
@@ -814,7 +852,7 @@ Una alerta que deja de cumplirse se **cierra automáticamente** y queda en el hi
 
 ### 6.2 Reglas de la carga
 
-- **Un parser por fuente:** nómina del SIGE, Mi Aula notas, Mi Aula asistencia, Letrapps, DIA y SEPA. La nómina del SIGE, la asistencia de Mi Aula, Letrapps y el DIA ya tienen formato conocido (sección 4.4). ⏳ Las notas de Mi Aula y SEPA siguen pendientes de formato. El SIMCE se ingresa a mano.
+- **Un parser por fuente:** nómina del SIGE, notas (reporte semestral), Mi Aula asistencia, Letrapps, DIA y SEPA. La nómina del SIGE, el reporte semestral de notas, la asistencia de Mi Aula, Letrapps y el DIA ya tienen formato conocido (sección 4.4). ⏳ Cómo se cargan las notas queda por decidir después del MVP (sección 4.4), y ⏳ SEPA sigue pendiente de formato. El SIMCE se ingresa a mano.
 - **Vista previa:** antes de confirmar, el usuario puede validar el archivo y ver cuántas filas se cargarían y qué errores hay, sin guardar nada.
 - **Validación del RUT:** se normaliza (quita puntos, espacios y pasa el DV a mayúscula) y se valida el dígito verificador. Un RUT inválido es error de fila, no de todo el archivo.
 - **Alumnos:** un alumno que no existe se crea desde la carga de la **nómina del SIGE**, que es la fuente oficial de matrícula y la única que trae el RUN (formato en la sección 4.4, carga en la 6.2.1). Las cargas de Mi Aula y de evaluaciones externas **no** crean alumnos.
@@ -1234,7 +1272,8 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 
 - [x] Asistencia de **Mi Aula** → informe **mensual** en PDF por curso, sin RUT (sección 4.4). ⏳ Falta la leyenda de las marcas (atrasos, justificadas), una muestra de PK y K, y saber cómo cuenta los días de un alumno que entra a mitad de mes.
 - [x] **Nómina de alumnos** → "Lista de Curso" del **SIGE** en PDF, con RUN (o IPE), nombre, fecha de incorporación y retiros (sección 4.4). ⏳ Falta saber cómo sigue un curso de más de una página.
-- [ ] Formato de exportación de **Mi Aula** para las notas: ¿notas parciales o solo promedios? ¿Cómo vienen PK y K?
+- [x] **Notas** → Mi Aula **no exporta** las notas. El único documento es el reporte semestral "Análisis de notas por curso" que arma la escuela, con un promedio por asignatura (sección 4.4).
+- [ ] **Notas, después del MVP:** ¿la escuela puede armar un Excel desde los registros de calificaciones de Mi Aula y subirlo, por ejemplo, cada mes? ¿Con qué formato, quién lo llena y si trae promedios o notas parciales? ⏳ También falta saber cómo se evalúa en PK y K.
 - [x] Formatos de **Letrapps** y **DIA**: recibidos y descritos en la sección 4.4.
 - [ ] ¿**Letrapps** permite exportar a `.xlsx`? Si no, se lee el PDF (así funciona desde PGT-11).
 - [ ] ¿Cómo aparece en el informe de **Letrapps** un alumno ausente?
