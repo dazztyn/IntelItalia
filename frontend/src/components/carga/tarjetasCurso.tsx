@@ -201,7 +201,7 @@ export function TarjetaCurso({ curso, estado, extension, deshabilitada, alElegir
         {estado.tipo === 'pendiente' ? 'Subir' : 'Cambiar'}
         <input
           type="file"
-          accept={extension}
+          accept={extension === '.xlsx' ? '.xlsx,.xls' : extension}
           className="sr-only"
           disabled={bloqueada}
           aria-label={`Archivo de ${curso.nombre}`}

@@ -131,11 +131,15 @@ export function CargaEvaluaciones() {
     if (!tipo.fuente) return
     const claveTab = clave
 
-    if (!archivo.name.toLowerCase().endsWith(tipo.extension)) {
+    const nombre = archivo.name.toLowerCase()
+    if (!nombre.endsWith(tipo.extension)) {
       fijar(claveTab, curso.id, {
         tipo: 'invalido',
         archivo,
-        mensaje: `Solo se aceptan archivos ${tipo.extension}`,
+        mensaje:
+          tipo.extension === '.xlsx' && nombre.endsWith('.xls')
+            ? 'El archivo es .xls (formato antiguo): ábralo en Excel y guárdelo como .xlsx'
+            : `Solo se aceptan archivos ${tipo.extension}`,
       })
       return
     }

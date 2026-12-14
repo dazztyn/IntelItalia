@@ -744,8 +744,8 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
 - **No viene en el archivo:** el momento y el año. El momento lo elige el usuario al subir el archivo, y se valida con el formato: un diagnóstico con "NIVEL DE LOGRO" o un monitoreo sin esa columna se rechazan (400). El área se reconoce por el título de la fila 12 ("EJES TEMÁTICOS" es Matemática), y el usuario la confirma en la vista previa.
 - **El nivel de la Agencia no es el promedio de los ejes:** en Lectura de 2°, un alumno con 100, 69 y 75 quedó en nivel II, y otro con 100, 92 y 50, en nivel III. Por eso se usa el nivel del archivo y no un corte sobre `porcentajeLogro`.
 - **Muestras de monitoreo 2026** (Lectura 2° y 3°, Matemática 2°; nombres vacíos): Lectura 2° 2/14/2 alumnos en los niveles I/II/III, Lectura 3° 1/17/1 y Matemática 2° 1/10/13. Coinciden con el gráfico de torta del informe PDF de la Agencia, que no hace falta cargar.
-- ⏳ **Cierre:** no hay muestra. Mientras tanto, la carga de cierre acepta el archivo con o sin "NIVEL DE LOGRO".
-- **Solo `.xlsx`:** un `.xls` (formato antiguo) se rechaza; hay que guardarlo como `.xlsx`.
+- **Cierre: fuera del MVP.** No hay archivos de cierre en el drive de la escuela. Mientras tanto, la carga de cierre acepta el archivo con o sin "NIVEL DE LOGRO"; cuando haya una muestra, confirmar el formato y exigir la columna como en el monitoreo.
+- **Solo `.xlsx`.** Los diagnósticos del drive vienen en **`.xls`** (formato antiguo), que `exceljs` no lee. Se convierten a mano: abrir en Excel → Guardar como → Libro de Excel (`.xlsx`). Al subir un `.xls`, la API y el frontend responden "El archivo es .xls (formato antiguo): ábralo en Excel y guárdelo como .xlsx". Se probó con los diagnósticos de 5° convertidos (Lectura, 27 filas; Matemática, 18 OA y 26 filas): se leen sin cambios. Leer `.xls` directamente queda para después del MVP: la única librería conocida (SheetJS) tiene vulnerabilidades en su versión de npm, y las corregidas solo se publican en su sitio.
 - Faltan algunos n° de lista (alumnos que no rindieron), así que **no** se puede suponer una lista correlativa.
 
 #### SEPA (MIDE UC)

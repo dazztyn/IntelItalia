@@ -224,6 +224,17 @@ describe('Carga del DIA (e2e)', () => {
         Buffer.from('x'),
         'notas.csv',
       ).expect(400);
+      const xls = await subir(
+        '/api/cargas/vista-previa',
+        directoraId,
+        {},
+        Buffer.from('x'),
+        'dia-3a-lectura.xls',
+      ).expect(400);
+      expect(cuerpo(xls)).toMatchObject({
+        message:
+          'El archivo es .xls (formato antiguo): ábralo en Excel y guárdelo como .xlsx',
+      });
       await subir(
         '/api/cargas/vista-previa',
         directoraId,
