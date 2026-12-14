@@ -17,9 +17,6 @@ export function SeguimientoPie({ pie }: { pie: FichaAlumno['pie'] }) {
             ? `Participa en el PIE${pie.tipoNee ? ` · NEE ${pie.tipoNee}` : ''}.`
             : 'No participa en el PIE.'}
       </p>
-      <p className="mt-3 rounded-md bg-italia-blanco px-3 py-2 text-sm text-secundario dark:bg-white/5">
-        Los seguimientos del equipo PIE llegarán con el módulo de observaciones.
-      </p>
     </section>
   )
 }

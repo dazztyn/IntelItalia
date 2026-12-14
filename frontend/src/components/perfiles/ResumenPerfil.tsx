@@ -9,6 +9,13 @@ function numero(valor: unknown): number | null {
   return typeof valor === 'number' ? valor : null
 }
 
+const MOMENTOS = [...MOMENTOS_DIA, ...MEDICIONES_LETRAPPS]
+
+function nombreMomento(valor: unknown): string {
+  if (typeof valor !== 'string') return ''
+  return MOMENTOS.find((m) => m.valor === valor)?.etiqueta ?? valor
+}
+
 /** La explicación de una alerta, para el tooltip. */
 function explicar(alerta: AlertaFicha): string {
   if (alerta.tipo === 'asistencia') {
@@ -24,6 +31,18 @@ function explicar(alerta: AlertaFicha): string {
       .filter(Boolean)
       .join(', ')
   }
+
+  if (alerta.tipo === 'dia' || alerta.tipo === 'letrapps') {
+    // El backend compara la última medición del año con la anterior (regla evaluacionesExternas).
+    const { nivelNormalizado, momento, nivelAnterior, momentoAnterior } = alerta.detalle
+    if (typeof nivelNormalizado === 'string') {
+      const actual = `Nivel ${nivelNormalizado} en ${nombreMomento(momento)}`
+      return typeof nivelAnterior === 'string'
+        ? `${actual} (antes, nivel ${nivelAnterior} en ${nombreMomento(momentoAnterior)})`
+        : actual
+    }
+  }
+
   return `Alerta de ${alerta.tipo}`
 }
 
@@ -65,7 +84,7 @@ function datoLetrapps(evaluaciones: ResultadoEvaluacionFicha[]): string {
 
 interface Columna {
   titulo: string
-  /** ⏳ Hoy el backend solo genera alertas "asistencia"; confirmar los demás tipos cuando existan. */
+  
   esDeAlerta: (alerta: AlertaFicha) => boolean
   dato: (ficha: FichaAlumno, evaluaciones: ResultadoEvaluacionFicha[]) => string
 }

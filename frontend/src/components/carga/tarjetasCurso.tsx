@@ -120,15 +120,28 @@ function FilasDudosas({ cursoId, dudosas, ocupados, resoluciones, deshabilitada,
   return (
     <ul className="space-y-2 rounded-md bg-amber-50 p-3 text-sm dark:bg-amber-400/10">
       {dudosas.map((fila) => {
-        const clave = String(fila.fila)
+                const clave = String(fila.fila)
         const valor = !(clave in resoluciones) ? '' : (resoluciones[clave] ?? DESCARTAR)
-        const opciones = fila.estado === 'ambiguo' ? fila.candidatos : libres
+
+        // Ambiguo: solo los que coinciden. No encontrado: primero los parecidos que sugiere
+        // el backend y después el resto de los alumnos libres del curso.
+        const esAmbiguo = fila.estado === 'ambiguo'
+        const sugeridos = esAmbiguo ? fila.candidatos : fila.candidatos.filter((c) => !ocupados.includes(c.id))
+        const yaSugeridos = new Set(sugeridos.map((c) => c.id))
+        const otros = esAmbiguo ? [] : libres.filter((alumno) => !yaSugeridos.has(alumno.id))
+
+        const opcion = ({ id, nombreCompleto }: { id: string; nombreCompleto: string }) => (
+          <option key={id} value={id}>
+            {nombreCompleto}
+          </option>
+        )
+
         return (
           <li key={fila.fila} className="flex flex-col gap-1">
             <span className="font-medium">
               {fila.nombre}{' '}
               <span className="font-normal text-secundario">
-                ({fila.estado === 'ambiguo' ? 'varios coinciden' : 'no está en el curso'})
+                ({esAmbiguo ? 'varios coinciden' : 'no está en el curso'})
               </span>
             </span>
             <select
@@ -145,11 +158,14 @@ function FilasDudosas({ cursoId, dudosas, ocupados, resoluciones, deshabilitada,
                 Elegir alumno…
               </option>
               <option value={DESCARTAR}>Descartar esta fila</option>
-              {opciones.map((opcion) => (
-                <option key={opcion.id} value={opcion.id}>
-                  {opcion.nombreCompleto}
-                </option>
-              ))}
+              {sugeridos.length > 0 && otros.length > 0 ? (
+                <>
+                  <optgroup label="Más parecidos">{sugeridos.map(opcion)}</optgroup>
+                  <optgroup label="Otros alumnos del curso">{otros.map(opcion)}</optgroup>
+                </>
+              ) : (
+                [...sugeridos, ...otros].map(opcion)
+              )}
             </select>
           </li>
         )
