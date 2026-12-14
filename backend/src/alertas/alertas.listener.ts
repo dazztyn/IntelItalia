@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { CargaConfirmada } from '../cargas/interfaces/carga-confirmada.interface';
+import {
+  type CargaConfirmada,
+  EVENTO_CARGA_CONFIRMADA,
+} from '../cargas/eventos-carga';
 import { MotorAlertasService } from './motor-alertas.service';
 
 @Injectable()
@@ -9,7 +12,7 @@ export class AlertasListener {
 
   constructor(private readonly motor: MotorAlertasService) {}
 
-  @OnEvent('carga.confirmada')
+  @OnEvent(EVENTO_CARGA_CONFIRMADA)
   async recalcular({ cursoId, anio }: CargaConfirmada): Promise<void> {
     try {
       await this.motor.recalcularCurso(cursoId, anio);

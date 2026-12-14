@@ -2,6 +2,7 @@ import { INestApplicationContext } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Connection, Model, Types } from 'mongoose';
+import { ErrorRegistroDuplicado } from './../src/comun/errores-persistencia';
 import { NucleoModule } from './../src/nucleo.module';
 import { PERMISOS } from './../src/usuarios/permisos';
 import { Rol } from './../src/usuarios/schemas/rol.schema';
@@ -63,9 +64,9 @@ describe('Usuarios y roles (e2e)', () => {
     });
 
     it('crea los roles que faltan y no los duplica', async () => {
-      expect(await usuarios.asegurarRolesIniciales()).toBe(2);
+      expect(await usuarios.asegurarRolesIniciales()).toBe(9);
       expect(await usuarios.asegurarRolesIniciales()).toBe(0);
-      expect(await roles.countDocuments()).toBe(2);
+      expect(await roles.countDocuments()).toBe(9);
     });
 
     it('no pisa los permisos que se editaron después', async () => {
@@ -161,7 +162,7 @@ describe('Usuarios y roles (e2e)', () => {
           nombre: 'Otro',
           rol: 'docente',
         }),
-      ).rejects.toThrow('duplicate key');
+      ).rejects.toThrow(ErrorRegistroDuplicado);
     });
 
     it('no permite que un usuario se cambie su propio rol', async () => {

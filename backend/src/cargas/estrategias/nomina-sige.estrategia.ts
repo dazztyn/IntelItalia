@@ -1,28 +1,22 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
-import { AlumnosService } from '../../alumnos/alumnos.service';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { AccionNomina } from '../../alumnos/interfaces/nomina.interface';
+import { NominaAlumnosService } from '../../alumnos/nomina-alumnos.service';
 import type { UsuarioAutorizado } from '../../comun/autorizacion';
 import { CursosService } from '../../cursos/cursos.service';
-import { nombreCurso } from '../../cursos/niveles';
-import { tieneAccesoACurso } from '../../usuarios/alcance';
 import { CargaDto } from '../dto/carga.dto';
-import { ArchivoNomina } from '../interfaces/archivo-nomina.interface';
+import { FIRMAS_ARCHIVO } from '../firmas-archivo';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
+import {
+  EstrategiaCarga,
+  ResultadoProcesamientoCarga,
+} from '../interfaces/estrategia-carga.interface';
 import {
   FilaVistaPrevia,
   VistaPrevia,
 } from '../interfaces/vista-previa.interface';
-import { FormatoInvalidoError } from '../parsers/comun';
 import { parsearNominaSige } from '../parsers/nomina-sige.parser';
 import { FuenteCarga } from '../schemas/carga.schema';
-import {
-  EstrategiaCarga,
-  ResultadoProcesamientoCarga,
-} from './estrategia-carga.interface';
+import { resolverCursoAutorizado } from './resolver-curso-autorizado';
 
 /**
  * Nómina del SIGE (PDF "Lista de Curso"): crea y matricula a los alumnos. No
@@ -33,10 +27,11 @@ export class NominaSigeEstrategia implements EstrategiaCarga {
   readonly fuente: FuenteCarga = 'nominaSige';
   readonly permiso = 'alumnos.gestionar' as const;
   readonly extension = '.pdf';
+  readonly firmaBytes = FIRMAS_ARCHIVO.PDF;
 
   constructor(
     private readonly cursosService: CursosService,
-    private readonly alumnosService: AlumnosService,
+    private readonly nominaAlumnosService: NominaAlumnosService,
   ) {}
 
   async previsualizar(
@@ -71,10 +66,8 @@ export class NominaSigeEstrategia implements EstrategiaCarga {
       dto,
       usuario,
     );
-    const { filasGuardadas, errores } = await this.alumnosService.aplicarNomina(
-      curso,
-      acciones,
-    );
+    const { filasGuardadas, errores } =
+      await this.nominaAlumnosService.aplicarNomina(curso, acciones);
 
     return {
       cursoId: curso._id,
@@ -92,16 +85,7 @@ export class NominaSigeEstrategia implements EstrategiaCarga {
     dto: CargaDto,
     usuario: UsuarioAutorizado,
   ) {
-    let nomina: ArchivoNomina;
-    try {
-      nomina = await parsearNominaSige(archivo.buffer);
-    } catch (error) {
-      if (error instanceof FormatoInvalidoError) {
-        throw new BadRequestException(error.message);
-      }
-      throw error;
-    }
-
+    const nomina = await parsearNominaSige(archivo.buffer);
     const { nivel, letra, anioDetectado } = nomina;
     const anio = dto.anio ?? anioDetectado;
     if (!anio) {
@@ -115,25 +99,15 @@ export class NominaSigeEstrategia implements EstrategiaCarga {
       );
     }
 
-    const resultado = await this.cursosService.resolverCurso(
+    const curso = await resolverCursoAutorizado(
+      this.cursosService,
       anio,
       nivel,
       letra,
+      usuario,
     );
-    if (resultado.estado !== 'encontrado') {
-      const nombre = nombreCurso(nivel, letra);
-      throw new BadRequestException(
-        resultado.estado === 'noExiste'
-          ? `No existe el curso ${nombre} en ${anio}`
-          : `Hay varios cursos de ${nombre} en ${anio} y la letra del archivo no coincide con ninguno`,
-      );
-    }
-    const { curso } = resultado;
-    if (!tieneAccesoACurso(usuario, curso._id)) {
-      throw new ForbiddenException('El curso del archivo no está asignado');
-    }
 
-    const acciones = await this.alumnosService.planificarNomina(
+    const acciones = await this.nominaAlumnosService.planificarNomina(
       curso,
       nomina.filas,
     );

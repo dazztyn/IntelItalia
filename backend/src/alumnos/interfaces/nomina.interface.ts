@@ -1,9 +1,21 @@
-import type { FilaNomina } from '../../cargas/interfaces/archivo-nomina.interface';
 import type { AlumnoDocument, Matricula } from '../alumno.schema';
+
+/** Datos mínimos de una fila de nómina que necesita el dominio de alumnos. */
+export interface FilaNominaEntrada {
+  fila: number;
+  rut: string | null;
+  ipe: string | null;
+  apellidoPaterno: string;
+  apellidoMaterno: string | null;
+  nombres: string;
+  fechaIngreso: string | null;
+  fechaRetiro: string | null;
+  error?: string;
+}
 
 /** Qué hará la nómina con una fila (docs/ARQUITECTURA.md, sección 6.2.1). */
 export interface AccionNomina {
-  fila: FilaNomina;
+  fila: FilaNominaEntrada;
   accion: 'crear' | 'matricular' | 'actualizar' | 'sinCambios' | 'error';
   /** `null` si todavía no existe (o si la fila no se pudo leer). */
   alumno: AlumnoDocument | null;

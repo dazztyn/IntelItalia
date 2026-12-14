@@ -1,13 +1,16 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AlumnosModule } from '../alumnos/alumnos.module';
+import { AlumnosService } from '../alumnos/alumnos.service';
 import { AsistenciasModule } from '../asistencias/asistencias.module';
 import { CursosModule } from '../cursos/cursos.module';
 import { AlertasListener } from './alertas.listener';
 import { AlertasService } from './alertas.service';
+import { CONSULTA_ALUMNOS_CURSO, EVALUADORES } from './alertas.tokens';
 import { DashboardController } from './dashboard.controller';
 import { EvaluadorAsistencia } from './evaluadores/evaluador-asistencia';
-import { EVALUADORES, MotorAlertasService } from './motor-alertas.service';
+import type { EvaluadorAlerta } from './interfaces/evaluador-alerta.interface';
+import { MotorAlertasService } from './motor-alertas.service';
 import { AlertasRepository } from './repositorios/alertas.repository';
 import { EstadosAlumnoRepository } from './repositorios/estados-alumno.repository';
 import { MongooseAlertasRepository } from './repositorios/mongoose-alertas.repository';
@@ -38,8 +41,17 @@ import { ReglaAlerta, ReglaAlertaSchema } from './schemas/regla-alerta.schema';
     AlertasService,
     MotorAlertasService,
     AlertasListener,
+    EvaluadorAsistencia,
     // Un tipo de alerta nuevo se suma aquí.
-    { provide: EVALUADORES, useValue: [new EvaluadorAsistencia()] },
+    {
+      provide: EVALUADORES,
+      inject: [EvaluadorAsistencia],
+      useFactory: (...evaluadores: EvaluadorAlerta[]) => evaluadores,
+    },
+    {
+      provide: CONSULTA_ALUMNOS_CURSO,
+      useExisting: AlumnosService,
+    },
     {
       provide: ReglasAlertaRepository,
       useClass: MongooseReglasAlertaRepository,

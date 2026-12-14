@@ -1,13 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { AlumnosService } from '../alumnos/alumnos.service';
+import { resumenAlumno } from '../alumnos/resumen-alumno';
 import { AsistenciasService } from '../asistencias/asistencias.service';
 import type { CursoDocument } from '../cursos/curso.schema';
+import { CONSULTA_ALUMNOS_CURSO } from './alertas.tokens';
 import { asistenciaPorSemestre } from './asistencia-semestral';
 import type {
   AsistenciaSemestre,
   ParametrosAsistencia,
 } from './interfaces/asistencia-semestral.interface';
+import type { ConsultaAlumnosCurso } from './interfaces/consulta-alumnos-curso.interface';
 import { AlertasRepository } from './repositorios/alertas.repository';
 import { EstadosAlumnoRepository } from './repositorios/estados-alumno.repository';
 import { ReglasAlertaRepository } from './repositorios/reglas-alerta.repository';
@@ -23,27 +25,64 @@ export class AlertasService {
     private readonly alertasRepo: AlertasRepository,
     private readonly estadosRepo: EstadosAlumnoRepository,
     private readonly asistenciasService: AsistenciasService,
-    private readonly alumnosService: AlumnosService,
+    @Inject(CONSULTA_ALUMNOS_CURSO)
+    private readonly alumnos: ConsultaAlumnosCurso,
   ) {}
+
+  /** Alumnos activos del curso con su asistencia y, opcionalmente, semáforo y conteo. */
+  async resumenCurso(curso: CursoDocument, incluirAlertas: boolean) {
+    const [alumnos, estados] = await Promise.all([
+      this.alumnos.listarPorCurso(curso._id, curso.anio),
+      this.estadosRepo.listarPorCurso(curso._id, curso.anio),
+    ]);
+    const estadoDe = new Map(estados.map((e) => [String(e.alumnoId), e]));
+    const conteo = contarSemaforos(
+      alumnos.map((a) => estadoDe.get(String(a._id))?.semaforo ?? null),
+    );
+
+    const filas = alumnos.map((alumno) => {
+      const estado = estadoDe.get(String(alumno._id));
+      const semaforo = estado?.semaforo ?? null;
+      return {
+        ...resumenAlumno(alumno),
+        porcentajeAsistencia: estado?.porcentajeAsistencia ?? null,
+        categoriaAsistencia: estado?.categoriaAsistencia ?? null,
+        periodoAsistencia: estado?.periodoAsistencia ?? null,
+        ...(incluirAlertas && {
+          semaforo,
+          alertasActivas: estado?.alertasActivas.length ?? 0,
+        }),
+      };
+    });
+
+    return {
+      curso: { id: curso._id, nombre: curso.nombre, anio: curso.anio },
+      alumnos: filas,
+      ...(incluirAlertas && { conteo }),
+    };
+  }
 
   /** Totales y por curso, contando solo matrículas activas. */
   async dashboard(cursos: CursoDocument[], anio: number) {
-    // shortcut: una consulta por curso (≈10); agregar en Mongo si crecen los cursos.
-    const [estados, alumnosPorCurso] = await Promise.all([
-      this.estadosRepo.listarPorCursos(
-        cursos.map((curso) => curso._id),
-        anio,
-      ),
-      Promise.all(
-        cursos.map((curso) =>
-          this.alumnosService.listarPorCurso(curso._id, anio),
-        ),
-      ),
+    const cursoIds = cursos.map((curso) => curso._id);
+    const [estados, matriculasActivas] = await Promise.all([
+      this.estadosRepo.listarPorCursos(cursoIds, anio),
+      this.alumnos.listarActivosPorCursos(cursoIds, anio),
     ]);
     const estadoDe = new Map(estados.map((e) => [String(e.alumnoId), e]));
-    // Se parte de los alumnos: el estado de un retirado no cuenta.
-    const estadosPorCurso = alumnosPorCurso.map((alumnos) =>
-      alumnos.map((alumno) => estadoDe.get(String(alumno._id))),
+    const alumnosDeCurso = new Map<string, Types.ObjectId[]>();
+    for (const { cursoId, alumnoId } of matriculasActivas) {
+      const clave = String(cursoId);
+      const lista = alumnosDeCurso.get(clave);
+      if (lista) lista.push(alumnoId);
+      else alumnosDeCurso.set(clave, [alumnoId]);
+    }
+
+    // Se parte de los alumnos activos: el estado de un retirado no cuenta.
+    const estadosPorCurso = cursos.map((curso) =>
+      (alumnosDeCurso.get(String(curso._id)) ?? []).map((alumnoId) =>
+        estadoDe.get(String(alumnoId)),
+      ),
     );
     const resumir = (grupo: Array<EstadoAlumnoDocument | undefined>) => ({
       totalAlumnos: grupo.length,

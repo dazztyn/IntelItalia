@@ -1,8 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { traducirErrorMongoose } from '../../comun/mongoose-errores';
 import { Alumno, AlumnoDocument, DatosPie } from '../alumno.schema';
-import { DatosAlumno } from '../interfaces/datos-alumno.interface';
+import {
+  DatosAlumno,
+  DatosPersonalesAlumno,
+  MatriculaActivaCurso,
+} from '../interfaces/datos-alumno.interface';
 import { AlumnosRepository } from './alumnos.repository';
 
 @Injectable()
@@ -15,11 +20,27 @@ export class MongooseAlumnosRepository extends AlumnosRepository {
   }
 
   crear(datos: DatosAlumno): Promise<AlumnoDocument> {
-    return this.alumnoModel.create(datos);
+    return traducirErrorMongoose(() => this.alumnoModel.create(datos));
   }
 
   guardar(alumno: AlumnoDocument): Promise<AlumnoDocument> {
-    return alumno.save();
+    return traducirErrorMongoose(() => alumno.save());
+  }
+
+  actualizarDatosPersonales(
+    alumno: AlumnoDocument,
+    cambios: Partial<DatosPersonalesAlumno>,
+  ): Promise<AlumnoDocument> {
+    if (cambios.rut !== undefined) alumno.rut = cambios.rut;
+    if (cambios.ipe !== undefined) alumno.ipe = cambios.ipe;
+    if (cambios.nombres !== undefined) alumno.nombres = cambios.nombres;
+    if (cambios.apellidoPaterno !== undefined) {
+      alumno.apellidoPaterno = cambios.apellidoPaterno;
+    }
+    if (cambios.apellidoMaterno !== undefined) {
+      alumno.apellidoMaterno = cambios.apellidoMaterno;
+    }
+    return traducirErrorMongoose(() => alumno.save());
   }
 
   buscarPorId(id: Types.ObjectId): Promise<AlumnoDocument | null> {
@@ -34,6 +55,22 @@ export class MongooseAlumnosRepository extends AlumnosRepository {
     return this.alumnoModel.findOne({ ipe }).exec();
   }
 
+  buscarPorRutsEIpes(
+    rutsNormalizados: string[],
+    ipesNormalizados: string[],
+  ): Promise<AlumnoDocument[]> {
+    const filtros: Array<Record<string, unknown>> = [];
+    if (rutsNormalizados.length > 0) {
+      filtros.push({ rut: { $in: rutsNormalizados } });
+    }
+    if (ipesNormalizados.length > 0) {
+      filtros.push({ ipe: { $in: ipesNormalizados } });
+    }
+    if (filtros.length === 0) return Promise.resolve([]);
+
+    return this.alumnoModel.find({ $or: filtros }).exec();
+  }
+
   listarPorCurso(
     cursoId: Types.ObjectId,
     anio: number,
@@ -42,6 +79,43 @@ export class MongooseAlumnosRepository extends AlumnosRepository {
       .find({ matriculas: { $elemMatch: { cursoId, anio, estado: 'activa' } } })
       .sort({ apellidoPaterno: 1, apellidoMaterno: 1, nombres: 1 })
       .exec();
+  }
+
+  async listarActivosPorCursos(
+    cursoIds: Types.ObjectId[],
+    anio: number,
+  ): Promise<MatriculaActivaCurso[]> {
+    if (cursoIds.length === 0) return [];
+
+    const cursosSet = new Set(cursoIds.map(String));
+    const alumnos = await this.alumnoModel
+      .find(
+        {
+          matriculas: {
+            $elemMatch: { cursoId: { $in: cursoIds }, anio, estado: 'activa' },
+          },
+        },
+        { matriculas: 1 },
+      )
+      .lean()
+      .exec();
+
+    const resultado: MatriculaActivaCurso[] = [];
+    for (const alumno of alumnos) {
+      for (const matricula of alumno.matriculas) {
+        if (
+          matricula.anio === anio &&
+          matricula.estado === 'activa' &&
+          cursosSet.has(String(matricula.cursoId))
+        ) {
+          resultado.push({
+            alumnoId: alumno._id,
+            cursoId: matricula.cursoId,
+          });
+        }
+      }
+    }
+    return resultado;
   }
 
   listarTodosPorCurso(

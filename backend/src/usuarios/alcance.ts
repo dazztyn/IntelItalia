@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import type { UsuarioAutorizado } from './usuarios.service';
+import type { UsuarioAutorizado } from '../comun/autorizacion';
 
 type ConAlcance = Pick<UsuarioAutorizado, 'alcance' | 'cursoIds'>;
 

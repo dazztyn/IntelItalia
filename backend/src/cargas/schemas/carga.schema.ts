@@ -79,3 +79,4 @@ export class Carga {
 export const CargaSchema = SchemaFactory.createForClass(Carga);
 
 CargaSchema.index({ iniciadaEn: -1 });
+CargaSchema.index({ fuente: 1, cursoId: 1, iniciadaEn: -1 });

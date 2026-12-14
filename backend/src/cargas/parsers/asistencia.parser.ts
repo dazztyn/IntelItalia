@@ -1,11 +1,19 @@
 import { normalizarTexto } from '../../comun/texto';
-import {
+import type {
   ArchivoAsistencia,
   FilaAsistencia,
-  TextoPdf,
 } from '../interfaces/archivo-asistencia.interface';
+import type { TextoPdf } from '../interfaces/texto-pdf.interface';
 import { FormatoInvalidoError, leerCurso } from './comun';
 import { extraerTextos } from './pdf';
+import {
+  agruparPorPagina,
+  extraerFranjasY,
+  mismaLinea,
+  ordenarPorPosicion,
+  type PaginaPdf,
+  TOLERANCIA_LINEA,
+} from './pdf-layout';
 
 // Lector del "Registro de asistencia" mensual de Mi Aula (PDF, un archivo por
 // curso y mes). Formato en docs/ARQUITECTURA.md, sección 4.4. Solo lee el curso,
@@ -27,9 +35,6 @@ const MESES = [
   'DICIEMBRE',
 ];
 
-/** Distancia (en puntos) para considerar dos textos en la misma línea. */
-const TOLERANCIA = 3;
-
 export async function parsearAsistencia(
   contenido: Buffer,
 ): Promise<ArchivoAsistencia> {
@@ -50,7 +55,8 @@ export function interpretarAsistencia(textos: TextoPdf[]): ArchivoAsistencia {
     titulo.texto.slice(titulo.texto.lastIndexOf('-') + 1),
   );
 
-  const pagina1 = textos.filter((t) => t.pagina === 1);
+  const paginas = agruparPorPagina(textos);
+  const pagina1 = paginas.find((p) => p.pagina === 1)?.textos ?? [];
   const mes = leerMes(valorDespuesDe(pagina1, 'MES'));
   const textoAnio = valorDespuesDe(pagina1, 'DE');
   if (!/^20\d{2}$/.test(textoAnio)) {
@@ -59,7 +65,7 @@ export function interpretarAsistencia(textos: TextoPdf[]): ArchivoAsistencia {
   const anio = Number(textoAnio);
 
   const columnas = leerColumnas(pagina1);
-  const filas = leerFilas(textos, columnas);
+  const filas = leerFilas(paginas, columnas);
   if (filas.length === 0) {
     throw new FormatoInvalidoError('El archivo no trae alumnos');
   }
@@ -83,7 +89,7 @@ interface Columnas {
 }
 
 /** Posición x de cada columna, según el encabezado de la página 1. */
-function leerColumnas(pagina1: TextoPdf[]): Columnas {
+function leerColumnas(pagina1: readonly TextoPdf[]): Columnas {
   const nombre = pagina1.find(
     (t) => normalizarTexto(t.texto) === 'NOMBRE ALUMNO',
   );
@@ -116,52 +122,52 @@ function leerColumnas(pagina1: TextoPdf[]): Columnas {
  * los nombres largos ocupan dos líneas y sus totales quedan más abajo que el N°.
  * Un texto no numérico en esa columna ("- ASIST") es el pie y cierra la tabla.
  */
-function leerFilas(textos: TextoPdf[], columnas: Columnas): FilaAsistencia[] {
+function leerFilas(
+  paginas: readonly PaginaPdf[],
+  columnas: Columnas,
+): FilaAsistencia[] {
   const filas: FilaAsistencia[] = [];
-  const paginas = [...new Set(textos.map((t) => t.pagina))].sort(
-    (a, b) => a - b,
-  );
 
-  for (const pagina of paginas) {
-    const dePagina = textos.filter((t) => t.pagina === pagina);
+  for (const { pagina, textos: dePagina } of paginas) {
+    const ordenados = ordenarPorPosicion(dePagina);
     // La página 2 no repite el encabezado: usa las columnas de la 1.
-    const anclas = dePagina
-      .filter(
-        (t) =>
-          t.x < columnas.nombre - 2 &&
-          (pagina !== 1 || t.y < columnas.yEncabezado - TOLERANCIA),
-      )
-      .sort((a, b) => b.y - a.y);
+    const anclas = ordenados.filter(
+      (t) =>
+        t.x < columnas.nombre - 2 &&
+        (pagina !== 1 || t.y < columnas.yEncabezado - TOLERANCIA_LINEA),
+    );
+    const indicePie = anclas.findIndex((a) => !/^\d+$/.test(a.texto));
+    const anclasValidas =
+      indicePie === -1 ? anclas : anclas.slice(0, indicePie);
+    const celdasTabla = ordenados.filter((t) => t.x >= columnas.nombre - 2);
+    const franjas = anclasValidas.map((ancla, i) => ({
+      yMax: ancla.y + TOLERANCIA_LINEA,
+      yMin: (anclas[i + 1]?.y ?? -Infinity) + TOLERANCIA_LINEA,
+      yMinExclusivo: true,
+    }));
+    const textosPorFila = extraerFranjasY(celdasTabla, franjas);
 
-    for (const [i, ancla] of anclas.entries()) {
-      if (!/^\d+$/.test(ancla.texto)) return filas; // pie
-      const limiteInferior = anclas[i + 1]?.y ?? -Infinity;
-      const enFila = dePagina.filter(
-        (t) =>
-          t.x >= columnas.nombre - 2 &&
-          t.y <= ancla.y + TOLERANCIA &&
-          t.y > limiteInferior + TOLERANCIA,
-      );
-      filas.push(armarFila(Number(ancla.texto), enFila, columnas));
+    for (const [i, ancla] of anclasValidas.entries()) {
+      filas.push(armarFila(Number(ancla.texto), textosPorFila[i], columnas));
     }
+    if (indicePie !== -1) return filas; // pie
   }
   return filas;
 }
 
 function armarFila(
   numero: number,
-  textos: TextoPdf[],
+  textosOrdenados: readonly TextoPdf[],
   columnas: Columnas,
 ): FilaAsistencia {
-  const nombre = textos
+  const nombre = textosOrdenados
     .filter((t) => t.x < columnas.dia1 - 5)
-    .sort((a, b) => b.y - a.y || a.x - b.x)
     .map((t) => t.texto)
     .join(' ');
   // Los totales van alineados a la derecha: cada uno pertenece a la última
   // columna cuyo encabezado empieza a su izquierda.
   const total = (desde: number, hasta: number) =>
-    textos
+    textosOrdenados
       .filter((t) => t.x >= desde - 2 && t.x < hasta - 2)
       .map((t) => t.texto)
       .join('');
@@ -189,14 +195,8 @@ function armarFila(
   return { ...fila, diasPresente, diasTrabajados };
 }
 
-function mismaLinea(textos: TextoPdf[], y: number): TextoPdf[] {
-  return textos
-    .filter((t) => Math.abs(t.y - y) <= TOLERANCIA)
-    .sort((a, b) => a.x - b.x);
-}
-
 /** Texto a la derecha de una etiqueta del encabezado: "MES:" → "SEPTIEMBRE". */
-function valorDespuesDe(textos: TextoPdf[], etiqueta: string): string {
+function valorDespuesDe(textos: readonly TextoPdf[], etiqueta: string): string {
   const marca = textos.find((t) => normalizarTexto(t.texto) === etiqueta);
   const valor = marca
     ? mismaLinea(textos, marca.y).find((t) => t.x > marca.x)
@@ -212,7 +212,8 @@ function valorDespuesDe(textos: TextoPdf[], etiqueta: string): string {
 function leerMes(texto: string): number {
   const nombre = normalizarTexto(texto).replace('SETIEMBRE', 'SEPTIEMBRE');
   const mes = MESES.indexOf(nombre) + 1;
-  if (mes === 0)
+  if (mes === 0) {
     throw new FormatoInvalidoError(`Mes no reconocido: "${texto}"`);
+  }
   return mes;
 }

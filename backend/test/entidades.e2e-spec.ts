@@ -8,6 +8,7 @@ import { CATALOGO_ASIGNATURAS } from './../src/asignaturas/catalogo';
 import { CursosService } from './../src/cursos/cursos.service';
 import { NIVELES } from './../src/cursos/niveles';
 import { SemillaModule } from './../src/semilla/semilla.module';
+import { ErrorRegistroDuplicado } from '../src/comun/errores-persistencia';
 import {
   ALUMNOS_POR_CURSO,
   SemillaService,
@@ -117,7 +118,7 @@ describe('Entidades base (e2e)', () => {
 
     it('no permite dos cursos iguales el mismo año', async () => {
       await expect(cursos.crear({ anio: ANIO, nivel: '3' })).rejects.toThrow(
-        'duplicate key',
+        ErrorRegistroDuplicado,
       );
     });
   });
@@ -163,7 +164,7 @@ describe('Entidades base (e2e)', () => {
           nombres: 'Otro',
           apellidoPaterno: 'Alumno',
         }),
-      ).rejects.toThrow('duplicate key');
+      ).rejects.toThrow(ErrorRegistroDuplicado);
     });
 
     it('encuentra a un alumno por nombre sin importar tildes ni orden', async () => {

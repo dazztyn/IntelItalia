@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model } from 'mongoose';
+import { traducirErrorMongoose } from '../../comun/mongoose-errores';
 import {
   DatosActualizarUsuario,
   DatosCrearUsuario,
@@ -18,10 +19,12 @@ export class MongooseUsuariosRepository extends UsuariosRepository {
   }
 
   crear(datos: DatosCrearUsuario): Promise<UsuarioDocument> {
-    return this.usuarioModel.create({
-      ...datos,
-      correo: datos.correo.trim().toLowerCase(),
-    });
+    return traducirErrorMongoose(() =>
+      this.usuarioModel.create({
+        ...datos,
+        correo: datos.correo.trim().toLowerCase(),
+      }),
+    );
   }
 
   async asegurarDirectoraInicial(correo: string): Promise<void> {
@@ -66,8 +69,15 @@ export class MongooseUsuariosRepository extends UsuariosRepository {
     datos: DatosActualizarUsuario,
   ): Promise<UsuarioDocument | null> {
     if (!isObjectIdOrHexString(id)) return null;
+
+    const cambios: DatosActualizarUsuario = {};
+    if (datos.nombre !== undefined) cambios.nombre = datos.nombre;
+    if (datos.rol !== undefined) cambios.rol = datos.rol;
+    if (datos.cursoIds !== undefined) cambios.cursoIds = datos.cursoIds;
+    if (datos.activo !== undefined) cambios.activo = datos.activo;
+
     return this.usuarioModel
-      .findByIdAndUpdate(id, { $set: datos }, { new: true })
+      .findByIdAndUpdate(id, { $set: cambios }, { new: true })
       .exec();
   }
 

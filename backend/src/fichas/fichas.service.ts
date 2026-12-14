@@ -8,9 +8,15 @@ import { Types } from 'mongoose';
 import { AlertasService } from '../alertas/alertas.service';
 import type { AlertaDocument } from '../alertas/schemas/alerta.schema';
 import { AlumnosService } from '../alumnos/alumnos.service';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { CursosService } from '../cursos/cursos.service';
 import { EvaluacionesService } from '../evaluaciones/evaluaciones.service';
+import { ObservacionesService } from '../observaciones/observaciones.service';
+import { resumenObservacion } from '../observaciones/resumen-observacion';
 import { tieneAccesoACurso } from '../usuarios/alcance';
 
 // Ficha del alumno (docs/ARQUITECTURA.md, sección 9): junta en una respuesta lo
@@ -22,6 +28,7 @@ export class FichasService {
     private readonly cursosService: CursosService,
     private readonly evaluacionesService: EvaluacionesService,
     private readonly alertasService: AlertasService,
+    private readonly observacionesService: ObservacionesService,
     private readonly eventos: EventEmitter2,
   ) {}
 
@@ -39,39 +46,34 @@ export class FichasService {
       throw new ForbiddenException('El alumno no está en sus cursos');
     }
 
-    // 1. Extraemos los IDs de los cursos sin duplicados
+    const matriculasOrdenadas = [...alumno.matriculas].sort(
+      (a, b) => b.anio - a.anio,
+    );
     const idsCursosUnicos = [
-      ...new Set(alumno.matriculas.map((m) => String(m.cursoId))),
+      ...new Set(matriculasOrdenadas.map((m) => String(m.cursoId))),
     ].map((idTexto) => new Types.ObjectId(idTexto));
 
-    // 2. Traemos TODOS los cursos en un solo viaje a Mongoose
-    const cursosBD = await this.cursosService.buscarPorIds(idsCursosUnicos);
-
-    // 3. Creamos un diccionario en memoria O(1)
-    const mapaCursos = new Map(cursosBD.map((c) => [String(c._id), c.nombre]));
-
-    // 4. Mapeamos las matrículas instantáneamente (sin async/await dentro del loop)
-    const matriculas = [...alumno.matriculas]
-      .sort((a, b) => b.anio - a.anio)
-      .map(({ anio, estado, cursoId }) => ({
-        anio,
-        estado,
-        curso: {
-          id: String(cursoId),
-          nombre: mapaCursos.get(String(cursoId)) ?? null,
-        },
-      }));
-
-    // Asistencia y alertas del año de la matrícula activa o, si no hay, la última.
+    // Asistencia, alertas y observaciones del año de la matrícula activa o, si no hay, la última.
     const { anio } =
-      matriculas.find((m) => m.estado === 'activa') ?? matriculas[0];
+      matriculasOrdenadas.find((m) => m.estado === 'activa') ??
+      matriculasOrdenadas[0];
+    const verPie = usuario.permisos.includes('pie.ver');
     const verAlertas = usuario.permisos.includes('alertas.ver');
 
-    // 5. Lo demás, en paralelo
-    const [evaluaciones, pie, semestres, estado, alertas] = await Promise.all([
+    // Todas las consultas independientes corren en paralelo (sin waterfall).
+    const [
+      cursosBD,
+      evaluaciones,
+      pie,
+      semestres,
+      estado,
+      alertas,
+      observaciones,
+    ] = await Promise.all([
+      this.cursosService.buscarPorIds(idsCursosUnicos),
       this.evaluacionesService.listarPorAlumno(id),
       // Dato sensible: solo con `pie.ver` (sección 8.2).
-      usuario.permisos.includes('pie.ver')
+      verPie
         ? this.alumnosService.obtenerDatosPie(id)
         : Promise.resolve(undefined),
       this.alertasService.asistenciaPorSemestre(id, anio),
@@ -79,7 +81,18 @@ export class FichasService {
       verAlertas
         ? this.alertasService.alertasAbiertas(id, anio)
         : ([] as AlertaDocument[]),
+      this.observacionesService.listarPorAlumno(id, anio, usuario),
     ]);
+
+    const mapaCursos = new Map(cursosBD.map((c) => [String(c._id), c.nombre]));
+    const matriculas = matriculasOrdenadas.map((matricula) => ({
+      anio: matricula.anio,
+      estado: matricula.estado,
+      curso: {
+        id: String(matricula.cursoId),
+        nombre: mapaCursos.get(String(matricula.cursoId)) ?? null,
+      },
+    }));
 
     this.auditar(usuario, id, ip, 'ficha.ver');
 
@@ -91,7 +104,7 @@ export class FichasService {
       apellidoPaterno: alumno.apellidoPaterno,
       apellidoMaterno: alumno.apellidoMaterno,
       matriculas,
-      ...(usuario.permisos.includes('pie.ver') && {
+      ...(verPie && {
         pie: pie ? { participa: pie.participa, tipoNee: pie.tipoNee } : null,
       }),
       evaluaciones: evaluaciones.map((resultado) => ({
@@ -112,6 +125,7 @@ export class FichasService {
           categoria,
         }),
       ),
+      observaciones: observaciones.map(resumenObservacion),
       // Sin `alertas.ver` estas claves no van.
       ...(verAlertas && {
         semaforo: estado?.semaforo ?? null,
@@ -134,7 +148,7 @@ export class FichasService {
     ip: string,
     accion: 'ficha.ver' | 'accesoDenegado',
   ) {
-    this.eventos.emit('auditoria.acceso', {
+    const registro: NuevoRegistroAuditoria = {
       usuarioId: usuario.id,
       accion,
       recurso: 'alumnos',
@@ -142,6 +156,7 @@ export class FichasService {
       alumnoId,
       ip,
       fecha: new Date(),
-    });
+    };
+    this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
   }
 }

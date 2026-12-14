@@ -26,6 +26,20 @@ export class MongooseEstadosAlumnoRepository extends EstadosAlumnoRepository {
       .exec();
   }
 
+  async guardarVarios(estados: EstadoAlumno[]): Promise<void> {
+    if (estados.length === 0) return;
+
+    const operaciones = estados.map(({ alumnoId, anio, ...resto }) => ({
+      updateOne: {
+        filter: { alumnoId, anio },
+        update: { $set: resto },
+        upsert: true,
+      },
+    }));
+
+    await this.estadoModel.bulkWrite(operaciones);
+  }
+
   buscar(
     alumnoId: Types.ObjectId,
     anio: number,
@@ -44,6 +58,7 @@ export class MongooseEstadosAlumnoRepository extends EstadosAlumnoRepository {
     cursoIds: Types.ObjectId[],
     anio: number,
   ): Promise<EstadoAlumnoDocument[]> {
+    if (cursoIds.length === 0) return Promise.resolve([]);
     return this.estadoModel.find({ cursoId: { $in: cursoIds }, anio }).exec();
   }
 }

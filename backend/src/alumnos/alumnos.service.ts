@@ -2,14 +2,20 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Error as ErrorMongoose, Types } from 'mongoose';
-import type { FilaNomina } from '../cargas/interfaces/archivo-nomina.interface';
+import { Types } from 'mongoose';
+import {
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+} from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
+import {
+  ErrorRegistroDuplicado,
+  ErrorValidacionPersistencia,
+} from '../comun/errores-persistencia';
 import { esRutValido, normalizarRut } from '../comun/rut';
 import { claveNombre } from '../comun/texto';
 import { tieneAccesoACurso } from '../usuarios/alcance';
@@ -17,12 +23,9 @@ import { AlumnoDocument, DatosPie, Matricula } from './alumno.schema';
 import {
   DatosAlumno,
   DatosPersonalesAlumno,
+  MatriculaActivaCurso,
 } from './interfaces/datos-alumno.interface';
-import { AccionNomina, ResultadoNomina } from './interfaces/nomina.interface';
 import { AlumnosRepository } from './repositorios/alumnos.repository';
-
-const OTRO_CURSO =
-  'Tiene matrícula activa en otro curso este año: cargar primero la nómina de ese curso';
 
 @Injectable()
 export class AlumnosService {
@@ -53,10 +56,10 @@ export class AlumnosService {
       throw new BadRequestException('El RUT no es válido');
     }
 
-    const matricula = {
+    const matricula: Matricula = {
       anio: curso.anio,
       cursoId: curso._id,
-      estado: 'activa' as const,
+      estado: 'activa',
       fechaIngreso: null,
       fechaRetiro: null,
     };
@@ -95,113 +98,14 @@ export class AlumnosService {
     return { alumno, existente: Boolean(existente) };
   }
 
-  /**
-   * Qué hará la nómina del SIGE con cada fila, sin guardar nada: sirve para la
-   * vista previa y para confirmar. Identifica por RUT o IPE, nunca por nombre.
-   */
-  async planificarNomina(
-    curso: { _id: Types.ObjectId; anio: number },
-    filas: FilaNomina[],
-  ): Promise<AccionNomina[]> {
-    const vistos = new Set<string>();
-    const acciones: AccionNomina[] = [];
-
-    for (const fila of filas) {
-      const sinAlumno = { fila, alumno: null, nombreDistinto: false };
-      const identificador = fila.rut ?? fila.ipe;
-      if (fila.error || !identificador) {
-        acciones.push({ ...sinAlumno, accion: 'error', mensaje: fila.error });
-        continue;
-      }
-      if (vistos.has(identificador)) {
-        acciones.push({
-          ...sinAlumno,
-          accion: 'error',
-          mensaje: 'El alumno ya aparece en otra fila del archivo',
-        });
-        continue;
-      }
-      vistos.add(identificador);
-
-      // shortcut: una consulta por fila (≈25 por curso); buscar por lote si crecen
-      const alumno = fila.rut
-        ? await this.buscarPorRut(fila.rut)
-        : await this.buscarPorIpe(identificador);
-      acciones.push(
-        alumno
-          ? planificarExistente(curso, fila, alumno)
-          : { ...sinAlumno, accion: 'crear' },
-      );
-    }
-    return acciones;
-  }
-
-  /** Guarda lo planificado. El fallo de una fila no corta la carga. */
-  async aplicarNomina(
-    curso: { _id: Types.ObjectId; anio: number },
-    acciones: AccionNomina[],
-  ): Promise<ResultadoNomina> {
-    const resultado: ResultadoNomina = { filasGuardadas: 0, errores: [] };
-
-    for (const accion of acciones) {
-      const { fila } = accion;
-      if (accion.accion === 'sinCambios') continue;
-      if (accion.accion === 'error') {
-        resultado.errores.push({
-          fila: fila.fila,
-          mensaje: accion.mensaje ?? 'Fila inválida',
-        });
-        continue;
-      }
-      try {
-        await this.guardando(() => this.aplicarAccion(curso, accion));
-        resultado.filasGuardadas++;
-      } catch (error) {
-        if (!(error instanceof HttpException)) throw error;
-        resultado.errores.push({
-          fila: fila.fila,
-          // El detalle de validación podría copiar datos del archivo.
-          mensaje:
-            error instanceof ConflictException
-              ? error.message
-              : 'Los datos del alumno no pasan la validación',
-        });
-      }
-    }
-    return resultado;
-  }
-
-  private aplicarAccion(
-    curso: { _id: Types.ObjectId; anio: number },
-    { fila, alumno, matricula }: AccionNomina,
-  ): Promise<AlumnoDocument> {
-    const datos = matriculaSegunNomina(curso, fila);
-    if (!alumno) {
-      return this.alumnosRepo.crear({
-        rut: fila.rut,
-        ipe: fila.ipe,
-        nombres: fila.nombres,
-        apellidoPaterno: fila.apellidoPaterno,
-        apellidoMaterno: fila.apellidoMaterno,
-        matriculas: [datos],
-      });
-    }
-    if (matricula) Object.assign(matricula, datos);
-    else alumno.matriculas.push(datos);
-    return this.alumnosRepo.guardar(alumno);
-  }
-
-  /** Corrige identificación o nombre; `save()` recalcula `nombreNormalizado`. */
+  /** Corrige identificación o nombre; el repositorio persiste con `save()`. */
   async corregir(
     id: Types.ObjectId,
     cambios: Partial<DatosPersonalesAlumno>,
     usuario: UsuarioAutorizado,
     ip: string,
   ): Promise<AlumnoDocument> {
-    // El DTO trae como `undefined` los campos que no vinieron.
-    const definidos = Object.fromEntries(
-      Object.entries(cambios).filter(([, valor]) => valor !== undefined),
-    );
+    const definidos = extraerCambiosDefinidos(cambios);
     if (Object.keys(definidos).length === 0) {
       throw new BadRequestException('No hay datos para corregir');
     }
@@ -213,9 +117,8 @@ export class AlumnosService {
       throw new ForbiddenException('El alumno no está en sus cursos');
     }
 
-    alumno.set(definidos);
     const guardado = await this.guardando(() =>
-      this.alumnosRepo.guardar(alumno),
+      this.alumnosRepo.actualizarDatosPersonales(alumno, definidos),
     );
     this.auditar(usuario, alumno._id, ip, 'alumno.corregir');
     return guardado;
@@ -238,6 +141,13 @@ export class AlumnosService {
     anio: number,
   ): Promise<AlumnoDocument[]> {
     return this.alumnosRepo.listarPorCurso(cursoId, anio);
+  }
+
+  listarActivosPorCursos(
+    cursoIds: Types.ObjectId[],
+    anio: number,
+  ): Promise<MatriculaActivaCurso[]> {
+    return this.alumnosRepo.listarActivosPorCursos(cursoIds, anio);
   }
 
   listarTodosPorCurso(
@@ -263,19 +173,17 @@ export class AlumnosService {
     return this.alumnosRepo.obtenerDatosPie(alumnoId);
   }
 
-  /** Traduce los errores de Mongoose a respuestas HTTP (sin datos personales). */
+  /** Traduce errores de persistencia a respuestas HTTP (sin datos personales). */
   private async guardando(
     operacion: () => Promise<AlumnoDocument>,
   ): Promise<AlumnoDocument> {
     try {
       return await operacion();
     } catch (error) {
-      if (error instanceof ErrorMongoose.ValidationError) {
-        throw new BadRequestException(
-          Object.values(error.errors).map((detalle) => detalle.message),
-        );
+      if (error instanceof ErrorValidacionPersistencia) {
+        throw new BadRequestException(error.detalles);
       }
-      if ((error as { code?: number }).code === 11000) {
+      if (error instanceof ErrorRegistroDuplicado) {
         throw new ConflictException('Ya existe un alumno con ese RUT o IPE');
       }
       throw error;
@@ -288,7 +196,7 @@ export class AlumnosService {
     ip: string,
     accion: 'alumno.ingresar' | 'alumno.corregir',
   ) {
-    this.eventos.emit('auditoria.acceso', {
+    const registro: NuevoRegistroAuditoria = {
       usuarioId: usuario.id,
       accion,
       recurso: 'alumnos',
@@ -296,59 +204,23 @@ export class AlumnosService {
       alumnoId,
       ip,
       fecha: new Date(),
-    });
+    };
+    this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
   }
 }
 
-function matriculaSegunNomina(
-  curso: { _id: Types.ObjectId; anio: number },
-  { fechaIngreso, fechaRetiro }: FilaNomina,
-): Matricula {
-  return {
-    anio: curso.anio,
-    cursoId: curso._id,
-    estado: fechaRetiro ? 'retirada' : 'activa',
-    fechaIngreso: fechaIngreso ? new Date(fechaIngreso) : null,
-    fechaRetiro: fechaRetiro ? new Date(fechaRetiro) : null,
-  };
-}
-
-/** El alumno que ya existe conserva sus datos: la nómina solo toca su matrícula. */
-function planificarExistente(
-  curso: { _id: Types.ObjectId; anio: number },
-  fila: FilaNomina,
-  alumno: AlumnoDocument,
-): AccionNomina {
-  const base = {
-    fila,
-    alumno,
-    nombreDistinto:
-      claveNombre(fila.nombres, fila.apellidoPaterno, fila.apellidoMaterno) !==
-      alumno.nombreNormalizado,
-  };
-  const delAnio = alumno.matriculas.filter((m) => m.anio === curso.anio);
-  const deEsteCurso = delAnio.filter((m) => m.cursoId.equals(curso._id));
-  // Puede haber una retirada anterior y una activa en el mismo curso.
-  const matricula =
-    deEsteCurso.find((m) => m.estado === 'activa') ?? deEsteCurso.at(-1);
-  const nueva = matriculaSegunNomina(curso, fila);
-
-  if (
-    matricula &&
-    matricula.estado === nueva.estado &&
-    matricula.fechaIngreso?.getTime() === nueva.fechaIngreso?.getTime() &&
-    matricula.fechaRetiro?.getTime() === nueva.fechaRetiro?.getTime()
-  ) {
-    return { ...base, accion: 'sinCambios' };
+function extraerCambiosDefinidos(
+  cambios: Partial<DatosPersonalesAlumno>,
+): Partial<DatosPersonalesAlumno> {
+  const definidos: Partial<DatosPersonalesAlumno> = {};
+  if (cambios.rut !== undefined) definidos.rut = cambios.rut;
+  if (cambios.ipe !== undefined) definidos.ipe = cambios.ipe;
+  if (cambios.nombres !== undefined) definidos.nombres = cambios.nombres;
+  if (cambios.apellidoPaterno !== undefined) {
+    definidos.apellidoPaterno = cambios.apellidoPaterno;
   }
-  // La carga nunca toca otro curso, y solo puede haber una activa por año.
-  const activaEnOtro = delAnio.some(
-    (m) => m.estado === 'activa' && !m.cursoId.equals(curso._id),
-  );
-  if (activaEnOtro && nueva.estado === 'activa') {
-    return { ...base, accion: 'error', mensaje: OTRO_CURSO };
+  if (cambios.apellidoMaterno !== undefined) {
+    definidos.apellidoMaterno = cambios.apellidoMaterno;
   }
-  return matricula
-    ? { ...base, accion: 'actualizar', matricula }
-    : { ...base, accion: 'matricular' };
+  return definidos;
 }

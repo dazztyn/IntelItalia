@@ -4,8 +4,8 @@ import { Nivel } from '../../cursos/niveles';
 import type { Permiso } from '../../usuarios/permisos';
 import { CargaDto } from '../dto/carga.dto';
 import { ErrorFila, FuenteCarga } from '../schemas/carga.schema';
-import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
-import { VistaPrevia } from '../interfaces/vista-previa.interface';
+import { ArchivoSubido } from './archivo-subido.interface';
+import { VistaPrevia } from './vista-previa.interface';
 
 export interface FilaExtraida<TDatos = unknown> {
   fila: number;
@@ -50,6 +50,8 @@ export interface EstrategiaCarga {
   readonly permiso: Permiso;
   /** Extensión del archivo que acepta la fuente, p. ej. '.xlsx'. */
   readonly extension: string;
+  /** Primeros bytes esperados del archivo (Magic Bytes). */
+  readonly firmaBytes: readonly number[];
 
   previsualizar(
     archivo: ArchivoSubido,

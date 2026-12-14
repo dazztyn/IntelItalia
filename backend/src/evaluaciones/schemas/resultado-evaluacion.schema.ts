@@ -56,3 +56,4 @@ ResultadoEvaluacionSchema.index(
   { alumnoId: 1, tipoEvaluacionId: 1, anio: 1, momento: 1, area: 1 },
   { unique: true },
 );
+ResultadoEvaluacionSchema.index({ cursoId: 1, anio: 1 });

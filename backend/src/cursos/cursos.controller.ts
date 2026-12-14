@@ -76,12 +76,7 @@ export class CursosController {
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @UsuarioActual() usuario: UsuarioAutorizado,
   ) {
-    // Antes de buscar el curso, para no revelar qué ids existen.
-    if (!tieneAccesoACurso(usuario, id)) throw new ForbiddenException();
-
-    const curso = await this.cursosService.buscarPorId(id);
-    if (!curso) throw new NotFoundException('El curso no existe');
-
+    const curso = await this.obtenerCursoAutorizado(id, usuario);
     const alumnos = await this.alumnosService.listarPorCurso(
       curso._id,
       curso.anio,
@@ -98,12 +93,7 @@ export class CursosController {
     @UsuarioActual() usuario: UsuarioAutorizado,
     @Req() peticion: Request,
   ) {
-    // Antes de buscar el curso, para no revelar qué ids existen.
-    if (!tieneAccesoACurso(usuario, id)) throw new ForbiddenException();
-
-    const curso = await this.cursosService.buscarPorId(id);
-    if (!curso) throw new NotFoundException('El curso no existe');
-
+    const curso = await this.obtenerCursoAutorizado(id, usuario);
     const { alumno, existente } = await this.alumnosService.ingresarEnCurso(
       curso,
       dto,
@@ -111,5 +101,17 @@ export class CursosController {
       peticion.ip || 'desconocida',
     );
     return { ...resumenAlumno(alumno), existente };
+  }
+
+  private async obtenerCursoAutorizado(
+    id: Types.ObjectId,
+    usuario: UsuarioAutorizado,
+  ): Promise<CursoDocument> {
+    // Antes de buscar el curso, para no revelar qué ids existen.
+    if (!tieneAccesoACurso(usuario, id)) throw new ForbiddenException();
+
+    const curso = await this.cursosService.buscarPorId(id);
+    if (!curso) throw new NotFoundException('El curso no existe');
+    return curso;
   }
 }

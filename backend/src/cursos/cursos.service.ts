@@ -2,10 +2,11 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AsignaturasService } from '../asignaturas/asignaturas.service';
 import { CATALOGO_ASIGNATURAS } from '../asignaturas/catalogo';
+import { ErrorRegistroDuplicado } from '../comun/errores-persistencia';
 import { CursoDocument } from './curso.schema';
-import { NIVELES, Nivel, nombreCurso } from './niveles';
 import { DatosCurso } from './interfaces/datos-curso.interface';
 import { ResultadoResolverCurso } from './interfaces/resultado-resolver-curso.interface';
+import { NIVELES, Nivel, nombreCurso } from './niveles';
 import { CursosRepository } from './repositorios/cursos.repository';
 
 @Injectable()
@@ -43,7 +44,7 @@ export class CursosService {
     try {
       return await this.crear({ ...datos, letra });
     } catch (error) {
-      if ((error as { code?: number }).code === 11000) {
+      if (error instanceof ErrorRegistroDuplicado) {
         throw new ConflictException(`Ya existe ${nombre}`);
       }
       throw error;
@@ -51,16 +52,31 @@ export class CursosService {
   }
 
   async prepararAnio(anio: number): Promise<number> {
-    const conCurso = new Set(
-      await this.cursosRepo.listarNivelesConCursoEnAnio(anio),
+    const [nivelesExistentes, asignaturas] = await Promise.all([
+      this.cursosRepo.listarNivelesConCursoEnAnio(anio),
+      this.asignaturasService.listar(),
+    ]);
+    const conCurso = new Set(nivelesExistentes);
+    const faltantes = NIVELES.filter((nivel) => !conCurso.has(nivel));
+    if (faltantes.length === 0) return 0;
+
+    const idPorCodigo = new Map(
+      asignaturas.map((asignatura) => [asignatura.codigo, asignatura._id]),
     );
-    let creados = 0;
-    for (const nivel of NIVELES) {
-      if (conCurso.has(nivel)) continue;
-      await this.crear({ anio, nivel });
-      creados++;
-    }
-    return creados;
+
+    // Se usa `cursosRepo.crear` para que corra `pre('validate')` y calcule `nombre`.
+    await Promise.all(
+      faltantes.map((nivel) => {
+        const asignaturaIds = CATALOGO_ASIGNATURAS.filter(({ niveles }) =>
+          niveles.includes(nivel),
+        ).flatMap(({ codigo }) => {
+          const id = idPorCodigo.get(codigo);
+          return id ? [id] : [];
+        });
+        return this.cursosRepo.crear({ anio, nivel, asignaturaIds });
+      }),
+    );
+    return faltantes.length;
   }
 
   listarPorAnio(

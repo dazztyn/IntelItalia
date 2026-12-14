@@ -1,4 +1,5 @@
-import { asistenciaPorSemestre, categorizar } from '../asistencia-semestral';
+import { Injectable } from '@nestjs/common';
+import { evaluarAsistenciaSemestral } from '../asistencia-semestral';
 import type { ParametrosAsistencia } from '../interfaces/asistencia-semestral.interface';
 import type {
   ContextoAlumno,
@@ -8,6 +9,7 @@ import type {
 import type { ReglaAlerta } from '../schemas/regla-alerta.schema';
 
 /** Asistencia del semestre en curso (sección 5.2 a). */
+@Injectable()
 export class EvaluadorAsistencia implements EvaluadorAlerta {
   readonly codigoRegla = 'asistencia';
 
@@ -16,10 +18,12 @@ export class EvaluadorAsistencia implements EvaluadorAlerta {
     regla: ReglaAlerta,
   ): ResultadoEvaluador | null {
     const parametros = regla.parametros as ParametrosAsistencia;
-    const actual = asistenciaPorSemestre(asistenciaMensual, parametros).at(-1);
+    const actual = evaluarAsistenciaSemestral(asistenciaMensual, parametros).at(
+      -1,
+    );
     if (!actual) return null;
 
-    const { severidad, ...semestre } = actual;
+    const { severidad, ...semestre } = actual.semestre;
     const estado = {
       categoriaAsistencia: semestre.categoria,
       porcentajeAsistencia: semestre.porcentaje,
@@ -27,10 +31,7 @@ export class EvaluadorAsistencia implements EvaluadorAlerta {
     };
     if (severidad === 'ninguna') return { alertas: [], estado };
 
-    const { desde, hasta } = categorizar(
-      semestre.porcentaje,
-      parametros.rangos,
-    );
+    const { desde, hasta } = actual.rango;
     return {
       alertas: [
         {

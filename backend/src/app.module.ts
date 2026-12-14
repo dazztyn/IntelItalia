@@ -15,6 +15,7 @@ import { FichasModule } from './fichas/fichas.module';
 import { NucleoModule } from './nucleo.module';
 import { SaludModule } from './salud/salud.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
+import { ObservacionesModule } from './observaciones/observaciones.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     CargasModule,
     FichasModule,
     AlertasModule,
+    ObservacionesModule,
   ],
 })
 export class AppModule {}

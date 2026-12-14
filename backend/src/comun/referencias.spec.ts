@@ -1,4 +1,7 @@
+import { AlertaSchema } from '../alertas/schemas/alerta.schema';
+import { EstadoAlumnoSchema } from '../alertas/schemas/estado-alumno.schema';
 import { MatriculaSchema } from '../alumnos/alumno.schema';
+import { AsistenciaSchema } from '../asistencias/schemas/asistencia.schema';
 import { RegistroAuditoriaSchema } from '../auditoria/schemas/registro-auditoria.schema';
 import { AliasNombreSchema } from '../cargas/schemas/alias-nombre.schema';
 import { CargaSchema } from '../cargas/schemas/carga.schema';
@@ -10,7 +13,10 @@ import { UsuarioSchema } from '../usuarios/schemas/usuario.schema';
 describe('Referencias de los esquemas', () => {
   it('registra como ObjectId los campos con ref', () => {
     const esquemas = [
+      AlertaSchema,
+      EstadoAlumnoSchema,
       MatriculaSchema,
+      AsistenciaSchema,
       RegistroAuditoriaSchema,
       AliasNombreSchema,
       CargaSchema,

@@ -1,19 +1,25 @@
 import { esRutValido, normalizarRut } from '../../comun/rut';
 import { normalizarTexto } from '../../comun/texto';
-import { TextoPdf } from '../interfaces/archivo-asistencia.interface';
-import {
+import type {
   ArchivoNomina,
   FilaNomina,
 } from '../interfaces/archivo-nomina.interface';
+import type { TextoPdf } from '../interfaces/texto-pdf.interface';
 import { FormatoInvalidoError, leerCurso } from './comun';
 import { extraerTextos } from './pdf';
+import {
+  agruparPorPagina,
+  extraerFranjasY,
+  mismaLinea,
+  ordenarPorPosicion,
+  type PaginaPdf,
+  TOLERANCIA_LINEA,
+} from './pdf-layout';
 
 // Lector de la "Lista de Curso" del SIGE (PDF, un archivo por curso).
 // Formato en docs/ARQUITECTURA.md, sección 4.4.
 // Los errores de fila se guardan en la base: nunca copian datos del archivo.
 
-/** Distancia (en puntos) para considerar dos textos en la misma línea. */
-const TOLERANCIA = 3;
 /** Cuánto más abajo del N/L puede ir la segunda línea de un nombre. */
 const SEGUNDA_LINEA = 10;
 /** Desde este número, lo que trae la columna RUN es un IPE. */
@@ -31,9 +37,10 @@ export function interpretarNominaSige(textos: TextoPdf[]): ArchivoNomina {
   if (!textos.some((t) => normalizarTexto(t.texto) === 'LISTA DE CURSO')) {
     throw new FormatoInvalidoError('No se encontró el título "Lista de Curso"');
   }
-  const { nivel, letra } = leerCursoNomina(textos);
+  const paginas = agruparPorPagina(textos);
+  const { nivel, letra } = leerCursoNomina(textos, paginas);
 
-  const filas = leerFilas(textos, leerColumnas(textos));
+  const filas = leerFilas(paginas, leerColumnas(textos, paginas));
   if (filas.length === 0) {
     throw new FormatoInvalidoError('El archivo no trae alumnos');
   }
@@ -47,12 +54,17 @@ export function interpretarNominaSige(textos: TextoPdf[]): ArchivoNomina {
 }
 
 /** "Curso : 110 Enseñanza Básica 1° básico A" → nivel 1, letra A. */
-function leerCursoNomina(textos: TextoPdf[]) {
+function leerCursoNomina(
+  textos: readonly TextoPdf[],
+  paginas: readonly PaginaPdf[],
+) {
   const etiqueta = textos.find((t) => normalizarTexto(t.texto) === 'CURSO');
+  const dePagina = etiqueta
+    ? (paginas.find((p) => p.pagina === etiqueta.pagina)?.textos ?? [])
+    : [];
   const valor = etiqueta
-    ? mismaLinea(textos, etiqueta)
+    ? mismaLinea(dePagina, etiqueta.y)
         .filter((t) => t.x > etiqueta.x)
-        .sort((a, b) => a.x - b.x)
         .map((t) => t.texto)
         .join(' ')
         .replace(/^:\s*/, '')
@@ -66,14 +78,6 @@ function leerCursoNomina(textos: TextoPdf[]) {
   return leerCurso(curso[1]);
 }
 
-function mismaLinea(textos: TextoPdf[], referencia: TextoPdf): TextoPdf[] {
-  return textos.filter(
-    (t) =>
-      t.pagina === referencia.pagina &&
-      Math.abs(t.y - referencia.y) <= TOLERANCIA,
-  );
-}
-
 interface Columnas {
   run: number;
   edad: number;
@@ -81,9 +85,15 @@ interface Columnas {
 }
 
 /** Posición de las columnas, según su encabezado. */
-function leerColumnas(textos: TextoPdf[]): Columnas {
+function leerColumnas(
+  textos: readonly TextoPdf[],
+  paginas: readonly PaginaPdf[],
+): Columnas {
   const run = textos.find((t) => normalizarTexto(t.texto) === 'RUN');
-  const linea = run ? mismaLinea(textos, run) : [];
+  const dePagina = run
+    ? (paginas.find((p) => p.pagina === run.pagina)?.textos ?? [])
+    : [];
+  const linea = run ? mismaLinea(dePagina, run.y) : [];
   const [nombre, edad, fecha, observaciones] = [
     'NOMBRE',
     'EDAD 31 MARZO',
@@ -99,49 +109,55 @@ function leerColumnas(textos: TextoPdf[]): Columnas {
 }
 
 /** Cada fila empieza en su N/L, a la izquierda del RUN. */
-function leerFilas(textos: TextoPdf[], columnas: Columnas): FilaNomina[] {
+function leerFilas(
+  paginas: readonly PaginaPdf[],
+  columnas: Columnas,
+): FilaNomina[] {
   const filas: FilaNomina[] = [];
-  const paginas = [...new Set(textos.map((t) => t.pagina))].sort(
-    (a, b) => a - b,
-  );
 
-  for (const pagina of paginas) {
-    const dePagina = textos.filter((t) => t.pagina === pagina);
+  for (const { textos: dePagina } of paginas) {
+    const ordenados = ordenarPorPosicion(dePagina);
     // Una página puede repetir o no el encabezado de columnas (⏳ sección 4.4).
-    const encabezado = dePagina.find((t) => normalizarTexto(t.texto) === 'RUN');
-    const anclas = dePagina
-      .filter(
-        (t) =>
-          /^\d+$/.test(t.texto) &&
-          t.x < columnas.run - 2 &&
-          (!encabezado || t.y < encabezado.y - TOLERANCIA),
-      )
-      .sort((a, b) => b.y - a.y);
-
-    anclas.forEach((ancla, i) => {
+    const encabezado = ordenados.find(
+      (t) => normalizarTexto(t.texto) === 'RUN',
+    );
+    const anclas = ordenados.filter(
+      (t) =>
+        /^\d+$/.test(t.texto) &&
+        t.x < columnas.run - 2 &&
+        (!encabezado || t.y < encabezado.y - TOLERANCIA_LINEA),
+    );
+    const franjas = anclas.map((ancla, i) => {
       const siguiente = anclas[i + 1];
-      const celdas = dePagina.filter(
-        (t) =>
-          t !== ancla &&
-          t.y <= ancla.y + TOLERANCIA &&
-          t.y >= ancla.y - SEGUNDA_LINEA &&
-          (!siguiente || t.y > siguiente.y + TOLERANCIA),
-      );
+      const limitePropio = ancla.y - SEGUNDA_LINEA;
+      const limiteSiguiente = siguiente
+        ? siguiente.y + TOLERANCIA_LINEA
+        : -Infinity;
+      const mandaSiguiente = limiteSiguiente >= limitePropio;
+      return {
+        yMax: ancla.y + TOLERANCIA_LINEA,
+        yMin: mandaSiguiente ? limiteSiguiente : limitePropio,
+        yMinExclusivo: mandaSiguiente,
+      };
+    });
+    const textosPorFila = extraerFranjasY(ordenados, franjas);
+
+    for (const [i, ancla] of anclas.entries()) {
+      const celdas = textosPorFila[i].filter((t) => t !== ancla);
       // Un número solo no es una fila.
       if (celdas.length > 0) {
         filas.push(armarFila(Number(ancla.texto), celdas, columnas));
       }
-    });
+    }
   }
   return filas;
 }
 
 function armarFila(
   numero: number,
-  celdas: TextoPdf[],
+  ordenadas: readonly TextoPdf[],
   columnas: Columnas,
 ): FilaNomina {
-  const ordenadas = [...celdas].sort((a, b) => b.y - a.y || a.x - b.x);
   // Las celdas van alineadas a la izquierda, algo antes que su título centrado.
   const esObservacion = (t: TextoPdf) =>
     t.x >= columnas.observaciones - 20 || /^RET/i.test(t.texto);

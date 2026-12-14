@@ -23,3 +23,9 @@ export type DatosPersonalesAlumno = Pick<
   DatosAlumno,
   'rut' | 'ipe' | 'nombres' | 'apellidoPaterno' | 'apellidoMaterno'
 >;
+
+/** Relación mínima para agregados (dashboard), sin datos personales. */
+export interface MatriculaActivaCurso {
+  alumnoId: Types.ObjectId;
+  cursoId: Types.ObjectId;
+}
