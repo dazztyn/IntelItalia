@@ -72,7 +72,8 @@ En orden jerárquico: `directora` (acceso total), `inspectorGeneral`, `jefeTecni
 
 **Implementación (backend):**
 
-- El catálogo de permisos y los roles iniciales están en `backend/src/usuarios/permisos.ts` (la lista `PERMISOS` se repite en `frontend/src/api/types.ts`: mantenerlas iguales). Hoy existen `directora` (siempre con todos los permisos: los recupera al iniciar la API) y `docente`; faltan los otros 7 roles.
+- El catálogo de permisos y los roles iniciales están en `backend/src/usuarios/permisos.ts` (la lista `PERMISOS` se repite en `frontend/src/api/types.ts`: mantenerlas iguales). Están los 9 roles. `directora` siempre tiene todos los permisos: los recupera al iniciar la API. ⏳ Los permisos iniciales de 7 roles no calzan con la tabla de la sección 7.3 del documento (diferencias anotadas ahí): falta decidir cuál se queda. Los roles iniciales solo se crean si no existen, así que cambiar `ROLES_INICIALES` no toca una base que ya los tiene.
+- Administración por API (`usuarios.gestionar`): `/api/usuarios` y `/api/usuarios/roles` (sección 7.3). Responden `id`, no `_id`.
 - Decoradores y tipos en `backend/src/comun/autorizacion.ts`: `@RequierePermisos(...)`, `@Publica()`, `@SoloAutenticado()`, `@UsuarioActual()`, `UsuarioAutorizado` y `SolicitudAutorizada`. No crear copias en otros módulos.
 - El guard global (`usuarios/guards/permisos.guard.ts`) **deniega por defecto**: una ruta sin `@RequierePermisos`, `@Publica` ni `@SoloAutenticado` responde 403. Sin sesión, o con un usuario inactivo, responde 401.
 - Filtro por curso en los servicios con `cursosPermitidos(usuario)` y `tieneAccesoACurso(usuario, cursoId)` (`usuarios/alcance.ts`).
@@ -92,15 +93,21 @@ En orden jerárquico: `directora` (acceso total), `inspectorGeneral`, `jefeTecni
 
 ### Auditoría
 
-- Se registra emitiendo el evento `auditoria.acceso` con `EventEmitter2`; `AuditoriaListener` lo guarda en `registroAuditoria`. Solo identificadores (`usuarioId`, `alumnoId`, `recursoId`), nunca RUT, nombres ni notas.
-- Hoy se registran el inicio de sesión, el cierre, el acceso denegado al login, cada carga (`carga.crear`), cada ficha vista (`ficha.ver`) y cada ficha fuera del alcance (`accesoDenegado`). ⏳ Faltan las exportaciones, los cambios de usuarios y permisos, y los 403 del guard.
+- Se registra emitiendo `EVENTO_AUDITORIA_ACCESO` con un `NuevoRegistroAuditoria` (`comun/auditoria.ts`) por `EventEmitter2`; `AuditoriaListener` lo guarda en `registroAuditoria`. Solo identificadores (`usuarioId`, `alumnoId`, `recursoId`), nunca RUT, nombres ni notas. Una acción o un recurso nuevo se agrega antes a `ACCIONES_AUDITORIA` o `RECURSOS_AUDITORIA`.
+- Hoy se registran el inicio y el cierre de sesión, el acceso denegado al login, cada 403 del guard y cada ficha fuera del alcance (`accesoDenegado`), cada carga (`carga.crear`), cada ficha vista (`ficha.ver`), el ingreso y la corrección de alumnos, y los cambios de usuarios y de permisos de roles. ⏳ Faltan las exportaciones y las observaciones creadas.
+- Consulta: `GET /api/auditoria?limite=` con `auditoria.ver` (los más recientes primero, máx. 200).
 
 ### Estructura del backend
 
-- **Capas:** controlador (HTTP y permisos) → servicio (reglas de negocio) → **repositorio** (consultas a MongoDB). Cada módulo tiene `repositorios/` con una clase abstracta (`XRepository`) y su implementación (`MongooseXRepository`), conectadas en el módulo con `{ provide: XRepository, useClass: MongooseXRepository }`. **Los servicios no usan `@InjectModel`**: una consulta nueva va en el repositorio. Los tipos compartidos van en `interfaces/`. (En auditoría, la clase abstracta está en `auditoria/auditoria.repository.ts` y no en `repositorios/`.)
+- **Capas:** controlador (HTTP y permisos) → servicio (reglas de negocio) → **repositorio** (consultas a MongoDB). Cada módulo tiene `repositorios/` con una clase abstracta (`XRepository`) y su implementación (`MongooseXRepository`), conectadas en el módulo con `{ provide: XRepository, useClass: MongooseXRepository }`. **Los servicios no usan `@InjectModel`**: una consulta nueva va en el repositorio. Los tipos compartidos van en `interfaces/`.
+- **Errores de la base:** los servicios no revisan errores de Mongoose ni el código `11000`. Los repositorios los traducen con `traducirErrorMongoose()` (`comun/mongoose-errores.ts`) a `ErrorRegistroDuplicado` o `ErrorValidacionPersistencia` (`comun/errores-persistencia.ts`), y el servicio los convierte en 409 o 400.
+- **Respuestas:** los controladores devuelven objetos armados con una función `resumenX` (`resumenUsuario`, `resumenRol`, `resumenObservacion`, `resumenAuditoria`), con `id` y no `_id`, nunca el documento de Mongoose.
+- **Puertos entre módulos:** `alertas` lee los alumnos de un curso con `CONSULTA_ALUMNOS_CURSO` (`alertas/alertas.tokens.ts`), no con `AlumnosService`.
+- **TypeScript** con `noImplicitAny: true` en `backend/tsconfig.json`.
 - **`bulkWrite` y `updateOne` no ejecutan los `pre('validate')` del esquema.** Los campos calculados (`nombresNormalizados` de asignaturas, `nombreNormalizado` de alumnos, `nombre` de cursos) hay que calcularlos a mano en esas operaciones, o usar `create`. Por olvidar esto, el catálogo de asignaturas quedó un tiempo sin `nombresNormalizados`.
 - **Alumnos de un curso:** `listarPorCurso` trae solo matrículas activas (listados, validar lo que el usuario elige) y `listarTodosPorCurso` trae todas (identificar alumnos en una carga, incluidos retirados y trasladados).
-- **Cargas:** `CargasService` elige una estrategia por `fuente`. `ProcesadorCargaBase` (`cargas/estrategias/`) tiene el flujo común y cada estrategia (hoy `DiaEstrategia`, `LetrappsEstrategia` y `MiAulaAsistenciaEstrategia`) aporta su lector, los datos de la vista previa y dónde guarda. Ver "Cómo agregar una prueba nueva". `NominaSigeEstrategia` implementa `EstrategiaCarga` sin la base, porque identifica por RUT o IPE; qué hacer con cada fila lo decide `AlumnosService.planificarNomina`.
+- **Cargas:** `CargasService` elige una estrategia por `fuente`. `ProcesadorCargaBase` (`cargas/estrategias/`) tiene el flujo común y cada estrategia (hoy `DiaEstrategia`, `LetrappsEstrategia` y `MiAulaAsistenciaEstrategia`) aporta su lector, los datos de la vista previa y dónde guarda. Ver "Cómo agregar una prueba nueva". `NominaSigeEstrategia` implementa `EstrategiaCarga` sin la base, porque identifica por RUT o IPE; qué hacer con cada fila lo decide `NominaAlumnosService.planificarNomina` (`alumnos/nomina-alumnos.service.ts`). Toda estrategia declara `firmaBytes` (`cargas/firmas-archivo.ts`): `CargasService` rechaza con 400 un archivo cuyos primeros bytes no son del formato. Las estrategias se registran juntas con el token `ESTRATEGIAS_CARGA`, y los lectores de PDF comparten `parsers/pdf-layout.ts`.
+- **Observaciones:** `POST /api/alumnos/:id/observaciones` (`observaciones.crear`; las `psicosocial` exigen además `observaciones.verPsicosocial`) y la ficha las trae. Hoy solo hay tipos `general` y `psicosocial` (ver sección 3.10 del documento).
 
 ### Implementación (frontend)
 
@@ -126,11 +133,12 @@ Despliegue: Docker Compose (`docker-compose.yml`; `docker-compose.dev.yml` para 
 | Área | Implementado en `master` | Pendiente |
 |------|--------------------------|-----------|
 | Base | Infraestructura y CI (PGT-42); entidades `cursos`, `asignaturas`, `alumnos` y `npm run semilla` (PGT-43); creación de cursos por año (`POST /api/cursos` y `/api/cursos/preparar-anio`); ingreso manual de alumnos (`POST /api/cursos/:id/alumnos`) y corrección (`PATCH /api/alumnos/:id`), con `alumnos.gestionar`; retiros y fechas de la matrícula desde la nómina del SIGE (PGT-22) | Retiro, traslado y cambio de curso a mano |
-| Acceso | Roles y permisos (PGT-7), login con Google (PGT-6) y administración de usuarios: `/api/usuarios` (PGT-51) | Otros 7 roles; pantallas de administración |
+| Acceso | Roles y permisos con los 9 roles (PGT-7), login con Google (PGT-6) y administración de usuarios: `/api/usuarios` (PGT-51); auditoría de los 403 y de los cambios de usuarios y roles, y su consulta `GET /api/auditoria` | Alinear los permisos de los 7 roles nuevos con la tabla 7.3; pantallas de roles y de auditoría |
+| Observaciones | `POST /api/alumnos/:id/observaciones`, tipos `general` y `psicosocial`; la ficha las trae | Decidir los tipos (el diseño también tiene `pedagogica`, `convivencia` y `pie`); fecha y autor en la respuesta; auditarlas; pantalla en el perfil |
 | Lectura | `GET /api/cursos`, `GET /api/cursos/:id/alumnos` (PGT-56/57) y la ficha `GET /api/alumnos/:id` con auditoría (PGT-9); en la ficha, asistencia por semestre, semáforo y alertas, y resumen de curso `GET /api/cursos/:id/resumen` (PGT-27; semáforo y alertas con `alertas.ver`); `GET /api/dashboard` con asistencia y semáforo en total y por curso | Notas en la ficha y promedios en el dashboard (cómo cargar las notas, por decidir después del MVP) |
 | Cargas | Carga de evaluaciones externas con una estrategia por fuente (`cargas/estrategias/`), hoy el DIA y Letrapps (PDF, PGT-11): vista previa, confirmación, permiso y extensión por fuente, historial filtrado por fuente y curso, y alias de nombres (`/api/cargas`, PGT-54); colecciones `tiposEvaluacion`, `resultadosEvaluacion`, `cargas` y `aliasNombres`. Asistencia mensual de Mi Aula en PDF (fuente `miAulaAsistencia`, colección `asistencias`, PGT-8). Nómina del SIGE (fuente `nominaSige`, permiso `alumnos.gestionar`, PGT-22): crea y matricula por RUT o IPE | Lector de SEPA; notas, por decidir después del MVP (pendiente 7); BullMQ |
 | Alertas | Motor en `backend/src/alertas/` con un evaluador por tipo, hoy solo asistencia por semestre; colecciones `reglasAlerta`, `alertas` y `estadosAlumno`; semáforo; recálculo del curso después de cada carga (evento `carga.confirmada`) y `npm run recalcular-alertas` (PGT-27) | Alertas de promedio (PGT-28), externas, cruzadas y de tendencia; seguimiento y cierre manual; edición de reglas; BullMQ; confirmar los meses de cada semestre |
-| Frontend | Login con Google y sesión real; layout con `Topbar` y `Sidebar` (menú según permisos) y TanStack Query. Rutas: `/` vista general (tabla de alumnos con semáforo y % de asistencia desde `/resumen`, resumen del curso y dashboard con datos reales de `GET /api/dashboard`); `/alumnos/:id` perfil del alumno (asistencia por semestre, semáforo, alertas y evaluaciones DIA y Letrapps; los datos PIE solo llegan con `pie.ver`); `/cargas` con DIA, Letrapps y asistencia (permiso `cargas.evaluaciones`); `/cursos` con los cursos, el ingreso manual de alumnos y la carga de la nómina del SIGE (permiso `alumnos.gestionar`) | Edición de alumnos (`PATCH`); pantallas de alertas y de administración de usuarios (están en el menú, sin ruta); SEPA y notas aparecen como "Pronto" en `/cargas` |
+| Frontend | Login con Google y sesión real; layout con `Topbar` y `Sidebar` (menú según permisos) y TanStack Query. Rutas: `/` vista general (tabla de alumnos con semáforo y % de asistencia desde `/resumen`, resumen del curso y dashboard con datos reales de `GET /api/dashboard`); `/alumnos/:id` perfil del alumno (asistencia por semestre, semáforo, alertas y evaluaciones DIA y Letrapps; los datos PIE solo llegan con `pie.ver`); `/cargas` con DIA, Letrapps y asistencia (permiso `cargas.evaluaciones`); `/cursos` con los cursos, el ingreso manual de alumnos y la carga de la nómina del SIGE (permiso `alumnos.gestionar`); `/admin/usuarios` (permiso `usuarios.gestionar`). Notas y promedios aparecen "por definir" | Edición de alumnos (`PATCH`); observaciones en el perfil; pantallas de alertas, roles y auditoría; SEPA y notas aparecen como "Pronto" en `/cargas` |
 
 ### Pendientes acordados (implementar después)
 
@@ -138,8 +146,8 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
 
 1. **Resultados de evaluaciones por curso:** `GET /api/cursos/:id/evaluaciones?anio=` (con `alumnos.ver` y alcance), para la tabla del curso con los % del DIA de cada alumno. Hoy solo están en la ficha, alumno por alumno, y pedir 20 fichas dejaría 20 registros `ficha.ver` en la auditoría.
 2. **Búsqueda de alumnos por RUT, IPE o nombre:** `POST /api/alumnos/busqueda` con `{ texto }`. Es `POST` para que el RUT no quede en la URL ni en los logs del proxy. Un docente solo encuentra alumnos de sus cursos, y una búsqueda fuera de su alcance devuelve una lista vacía (no un 403). `AlumnosService.buscarPorRut` y `buscarPorIpe` ya existen.
-3. **Documentación de la API:** la sección 7.1 de `ARQUITECTURA.md` todavía exige el claim `hd` (ahora `DOMINIO_GOOGLE_PERMITIDO` es opcional) y no documenta qué devuelve `/perfil`. Los endpoints de `/api/usuarios` no están documentados. Conviene una sección "Referencia de la API" con todos los endpoints.
-4. **Auditoría pendiente:** cambios de usuarios, roles y permisos, los 403 del guard, `GET /api/auditoria` (con `auditoria.ver`) y unificar los nombres de las acciones (`inicioSesion` y `accesoDenegado` conviven con `ficha.ver` y `carga.crear`).
+3. **Documentación de la API:** la sección 7.1 de `ARQUITECTURA.md` todavía exige el claim `hd` (ahora `DOMINIO_GOOGLE_PERMITIDO` es opcional) y no documenta qué devuelve `/perfil`. Conviene una sección "Referencia de la API" con todos los endpoints.
+4. **Auditoría pendiente:** las exportaciones y las observaciones creadas; filtros en `GET /api/auditoria` (usuario, acción, fecha); unificar los nombres de las acciones (`inicioSesion` y `accesoDenegado` conviven con `ficha.ver` y `carga.crear`).
 5. **Aviso del popup de Google** ("Cross-Origin-Opener-Policy would block the window.postMessage call"): no rompe el login. Se silencia con el encabezado `Cross-Origin-Opener-Policy: same-origin-allow-popups` en Vite y Nginx.
 6. **Año académico** (idea, sin decidir): colección `aniosAcademicos` con año vigente, fechas de los semestres y cierre, para no depender de la fecha del sistema y bloquear cargas en años cerrados. Los datos **no** se guardan dentro del año: ya están separados por `anio` y `periodo`.
 7. **Notas y asistencia:**
@@ -149,13 +157,13 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
      - **Otra opción:** leer el reporte semestral tal como está (formato en la sección 4.4). Se identifican las columnas por su título, se buscan en las asignaturas del curso y se leen solo las de `area` `lenguaje` y `matematica`.
      - **Mientras no se decida:** no hay carga de notas, ni PGT-28.
    - **Asistencia:** el lector (PGT-8, con `pdfjs-dist` 3) también sirve para la nómina y Letrapps. Falta la leyenda de las marcas de asistencia (atrasos, justificadas) y una muestra de PK y K.
-8. **Notas en el frontend:** mientras no se decida cómo cargarlas (pendiente 7), el perfil y el dashboard deben mostrarlas como **"por definir"**, no como un dato que llegará desde Mi Aula. Revisar los textos "pendiente de Mi Aula".
-9. **Frontend de cargas:** pasar a leer `resultados` en la vista previa (`porcentajesPorEje` y `porcentajeLogro` quedaron obsoletos; `api/cargas.ts` todavía los usa) y, opcionalmente, avisar cuando una fila se identificó por alias (`porAlias`).
+8. **Campos obsoletos de la vista previa:** el frontend ya lee `resultados`. Falta borrar `porcentajesPorEje` y `porcentajeLogro` (`@deprecated`) de `VistaPrevia` en el backend y de `frontend/src/api/cargas.ts`. Opcional: avisar cuando una fila se identificó por alias (`porAlias`).
+9. **Permisos de los roles nuevos:** los 7 roles de `ROLES_INICIALES` no calzan con la tabla 7.3 de `ARQUITECTURA.md` (diferencias anotadas ahí). Lo más delicado es `auditoria.ver` en el Inspector General. Decidir con la escuela y dejar el código y la tabla iguales. En una base que ya tiene los roles, se corrigen con `PATCH /api/usuarios/roles/:codigo/permisos`.
 10. **Sugerir el alumno más parecido** (idea, después del MVP): hoy una fila `noEncontrado` llega sin `candidatos` y el frontend lista a todos los alumnos libres del curso, sin orden. Idea: que `ProcesadorCargaBase.identificar` llene `candidatos` con los alumnos del curso ordenados por parecido (p. ej. cuántas palabras de `claveNombre` comparten), para cubrir sobrenombres ("Josefita" / "Josefa"), errores de tipeo y un segundo nombre que falta en el archivo. Solo sugiere: el usuario sigue eligiendo, y el alias recuerda lo elegido.
 11. **Frontend de alumnos:**
     - falta la edición de RUT, IPE y nombre desde el perfil (`PATCH /api/alumnos/:id`), visible solo con `alumnos.gestionar`. El ingreso manual ya está en `/cursos`;
     - más adelante, ofrecer "crear alumno" desde una fila `noEncontrado` de la vista previa.
-12. **Pantallas que faltan:** "Vista de alertas" (`alertas.ver`) y "Administrar usuarios" (`usuarios.gestionar`) están en el menú, pero sin ruta. La API de usuarios ya existe (`/api/usuarios`, PGT-51).
+12. **Pantallas que faltan:** vista de alertas (`alertas.ver`), roles y permisos (`usuarios.gestionar`; la API ya existe), auditoría (`auditoria.ver`; la API ya existe) y observaciones en el perfil (la API ya existe).
 13. **Alertas sin bloqueo** (sección 5):
     - **Seguimiento y cierre manual** con `alertas.gestionar`: la conciliación ya respeta `enSeguimiento`, falta la API.
     - **Tendencia de asistencia** entre semestres: un evaluador nuevo.
@@ -163,41 +171,23 @@ Ajustes ya conversados con el equipo que todavía no están en el código. Al im
 14. **Casos conocidos de la nómina** (detalle en la sección 4.4 de `ARQUITECTURA.md`, "Casos conocidos"):
     - **IPE → RUN:** un alumno guardado con IPE que el SIGE ya trae con RUN se crea de nuevo y queda duplicado. Mientras no se arregle, agregarle el RUN con `PATCH /api/alumnos/:id` **antes** de confirmar la carga. Arreglo: si no se encuentra por RUN, buscar en el curso a un alumno con IPE y el mismo `claveNombre`, y avisar en la vista previa. **Hacerlo antes de cargar datos reales.**
     - **`cargaId` en la matrícula:** sin él no se sabe qué carga cambió cada matrícula ni se puede revertir una carga equivocada.
-    - **Al mergear `rama-pablo`:** `NominaSigeEstrategia` necesita `firmaBytes` y la auditoría nueva.
     - **Retirados:** cerrar sus alertas al retirarlos. Hoy el motor solo recalcula a los activos.
+15. **Tipos de observación:** el código tiene `general` y `psicosocial`, y el diseño (sección 3.10) también `pedagogica`, `convivencia` y `pie` (este con `pie.ver`). Decidir cuál se queda. Además, la respuesta no trae la fecha ni el autor legible.
 
-### Refactor del backend en curso (`rama-pablo`)
+### Al cambiar el backend
 
-Pablo refactoriza el backend en `rama-pablo`. El "Bloque 1" (`74f0803`) parte de `994c0b8` (PGT-27) y todavía no está en `master`. Cambia:
+El refactor de Pablo (`rama-pablo`, PR #42) ya está en `master`. Su registro de cambios está en `GEMINI.md`, pero la fuente de verdad sigue siendo `docs/ARQUITECTURA.md`. **Ojo:** `GEMINI.md` menciona un caché de Redis (`comun/cache/`) y sugerencias de alumnos parecidos (`comun/similitud-nombre.ts`) que **no** están en `master`. El pendiente 10 sigue abierto.
 
-- **Auditoría:** la centraliza en `comun/auditoria.ts` (`EVENTO_AUDITORIA_ACCESO`, `ACCIONES_AUDITORIA`, `RECURSOS_AUDITORIA` y `NuevoRegistroAuditoria`), audita los 403 del guard y los cambios de usuarios y roles (pendiente 4).
-- **Cargas:** revisa la firma binaria del archivo (`cargas/firmas-archivo.ts`, `firmaBytes`, obligatorio en `EstrategiaCarga`).
-
-**Lo que `master` agregó al backend después de `994c0b8`** y hay que integrar al refactor:
-
-| Cambio | Archivos |
-|--------|----------|
-| Dashboard | `alertas/dashboard.controller.ts`, `alertas/resumen-estados.ts` (`contarSemaforos`, `promedioAsistencia`, que también usa `resumen-curso.controller.ts`), `listarPorCursos` en `EstadosAlumnoRepository`, `test/dashboard.e2e-spec.ts` |
-| Nómina del SIGE, lector (PGT-22) | `cargas/parsers/nomina-sige.parser.ts`, `cargas/interfaces/archivo-nomina.interface.ts`, `semilla/nomina-ficticia.ts`, `semilla/generar-nomina.ts` y el script `nomina-ficticia` en `package.json` |
-| Nómina del SIGE, carga (PGT-22) | `cargas/estrategias/nomina-sige.estrategia.ts` (implementa `EstrategiaCarga` **sin** `ProcesadorCargaBase`); `planificarNomina` y `aplicarNomina` en `AlumnosService` (tipos en `alumnos/interfaces/nomina.interface.ts`); `fechaIngreso` y `fechaRetiro` en `Matricula`; `'nominaSige'` en `FUENTES_CARGA`; el estado `'nuevo'` en `EstadoFila`; `test/nomina.e2e-spec.ts` |
-
-**Al integrar:**
-
-- **`NominaSigeEstrategia`** necesita `firmaBytes = FIRMAS_ARCHIVO.PDF`. Sin eso no compila.
-- **Emisiones de `'auditoria.acceso'` que quedan en `master`** y hay que pasar a `EVENTO_AUDITORIA_ACCESO`:
-  - `alumnos.service.ts` (`auditar`: `alumno.ingresar` y `alumno.corregir`);
-  - `autenticacion.service.ts` (3 emisiones);
-  - `cargas.service.ts` (`carga.crear`);
-  - `fichas.service.ts` (`ficha.ver` y `accesoDenegado`).
-- **`'carga.confirmada'`** (`cargas.service.ts` → `alertas/alertas.listener.ts`) **no es auditoría**: recalcula alertas. Si se renombra, cambiar los dos lados.
 - **Contratos que usa el frontend** (no cambiarlos sin avisar):
   - `/autenticacion` (`google`, `perfil`, `salir`);
   - `GET` y `POST /cursos`, `GET` y `POST /cursos/:id/alumnos`, `GET /cursos/:id/resumen`;
   - `GET` y `PATCH /alumnos/:id`;
   - `GET /cargas`, `POST /cargas/vista-previa` y `POST /cargas`;
-  - `GET /dashboard`.
+  - `GET /dashboard`;
+  - `GET`, `POST` y `PATCH /usuarios`, y `GET /usuarios/roles`.
 
-  La forma de cada respuesta está en `ARQUITECTURA.md` (secciones 3.1, 6.2.1 y 9).
+  La forma de cada respuesta está en `ARQUITECTURA.md` (secciones 3.1, 6.2.1, 7.3 y 9).
+- **`'carga.confirmada'`** (`cargas.service.ts` → `alertas/alertas.listener.ts`) **no es auditoría**: recalcula alertas. Si se renombra, cambiar los dos lados.
 - **Reglas que no cambian:**
   - las capas controlador → servicio → repositorio, y los servicios sin `@InjectModel`;
   - `save()` en vez de `updateOne` donde haya campos calculados;
@@ -211,8 +201,8 @@ Pablo refactoriza el backend en `rama-pablo`. El "Bloque 1" (`74f0803`) parte de
 1. Conseguir el formato real **anonimizado** y describirlo en la sección 4.4 de `ARQUITECTURA.md`. No se implementa con supuestos.
 2. Agregar el instrumento en `backend/src/evaluaciones/tipos-iniciales.ts` (código, áreas, niveles, momentos y campos). Se crea solo al iniciar la API.
 3. Escribir el lector en `backend/src/cargas/parsers/`, con su test unitario usando un archivo **ficticio** armado en el test.
-4. Crear `XEstrategia extends ProcesadorCargaBase` en `backend/src/cargas/estrategias/`. Declara `fuente`, `permiso` (p. ej. `cargas.evaluaciones`) y `extension` (p. ej. `.xlsx`), e implementa `parsear` (usa el lector y devuelve el `momento`: el que eligió el usuario, validado, o el que trae el archivo, como el mes de la asistencia; `area` puede ser `null`; si el archivo no trae el año, como Letrapps, se exige `anio`, opcional en `CargaDto`), `armarDatosVistaPrevia` (devuelve `resultados`, lo que se guarda) y `guardarFilas`. Los alias, el permiso y la auditoría los resuelven la base y `CargasService`.
-5. Agregar la fuente a `FUENTES_CARGA` (`cargas/schemas/carga.schema.ts`), registrar la estrategia como provider en `cargas.module.ts` y sumarla al mapa del constructor de `CargasService`.
+4. Crear `XEstrategia extends ProcesadorCargaBase` en `backend/src/cargas/estrategias/`. Declara `fuente`, `permiso` (p. ej. `cargas.evaluaciones`), `extension` (p. ej. `.xlsx`) y `firmaBytes` (p. ej. `FIRMAS_ARCHIVO.XLSX`), e implementa `parsear` (usa el lector y devuelve el `momento`: el que eligió el usuario, validado, o el que trae el archivo, como el mes de la asistencia; `area` puede ser `null`; si el archivo no trae el año, como Letrapps, se exige `anio`, opcional en `CargaDto`), `armarDatosVistaPrevia` (devuelve `resultados`, lo que se guarda) y `guardarFilas`. Los alias, el permiso y la auditoría los resuelven la base y `CargasService`.
+5. Agregar la fuente a `FUENTES_CARGA` (`cargas/schemas/carga.schema.ts`). En `cargas.module.ts`, registrar la estrategia como provider y sumarla al `inject` de `ESTRATEGIAS_CARGA`. `CargasService` la toma de ahí.
 6. En el frontend, cambiar `fuente: null` por la fuente en `frontend/src/datos/tiposCarga.ts`.
 
 ### Cómo agregar un tipo de alerta
@@ -220,7 +210,7 @@ Pablo refactoriza el backend en `rama-pablo`. El "Bloque 1" (`74f0803`) parte de
 1. Crear el evaluador en `backend/src/alertas/evaluadores/` (implementa `EvaluadorAlerta`), con su test. Devuelve las alertas detectadas (con `detalle` que las explique), o `null` si no tiene datos del alumno.
 2. Agregar su regla en `alertas/reglas-iniciales.ts`, con los umbrales en `parametros` (nunca fijos en la lógica).
 3. Si necesita otros datos, agregarlos a `ContextoAlumno` y cargarlos en `MotorAlertasService.recalcularCurso`, con **una** consulta por curso, no una por alumno.
-4. Sumarlo al provider `EVALUADORES` de `alertas.module.ts`.
+4. En `alertas.module.ts`, registrarlo como provider y sumarlo al `inject` de `EVALUADORES`.
 
 La conciliación (crear, actualizar y cerrar), el semáforo y los endpoints no cambian.
 

@@ -502,12 +502,28 @@ Resultados **agregados de la escuela**, sin datos por alumno.
 
 | Colección | Campos principales | Notas |
 |-----------|-------------------|-------|
-| `observaciones` | `alumnoId`, `autorId`, `tipo` (pedagogica, convivencia, psicosocial, pie, general), `texto`, `confidencial`, `fecha` | Las de tipo `psicosocial` y `pie` son **sensibles**. Para **crearlas o verlas** hay que tener `observaciones.verPsicosocial` o `pie.ver`, respectivamente. Sin esos permisos solo se crean las de tipo `pedagogica`, `convivencia` y `general` |
+| `observaciones` | `alumnoId`, `autorId`, `tipo` (pedagogica, convivencia, psicosocial, pie, general), `texto`, `confidencial`, `fecha` | Las de tipo `psicosocial` y `pie` son **sensibles**. Para **crearlas o verlas** hay que tener `observaciones.verPsicosocial` o `pie.ver`, respectivamente. Sin esos permisos solo se crean las de tipo `pedagogica`, `convivencia` y `general`. **Implementado hoy:** ver la nota de abajo |
 | `cargas` | `fuente` (miAulaNotas, miAulaAsistencia, letrapps, dia, nominaSige, sepa, simce), `nombreArchivo`, `usuarioId`, `estado`, `filasTotales`, `filasOk`, `errores[]` (`fila`, `campo`, `mensaje`), `iniciadaEn`, `finalizadaEn` | El archivo original **no** se conserva después de procesarlo |
 | `usuarios` | `correo`, `nombre`, `rol`, `cursoIds[]`, `activo`, `ultimoAcceso` | Lista blanca: sin documento aquí no hay acceso. `cursoIds` son los cursos asignados; se usan cuando el rol tiene `alcance: "cursosAsignados"` |
 | `roles` | `codigo`, `nombre`, `jerarquia`, `alcance` (`escuela` \| `cursosAsignados`), `permisos[]` | Editables por la Directora. `alcance` limita los datos que ve el rol (ver [sección 7.4](#74-alcance-por-curso)) |
 | `aliasNombres` | `fuente`, `cursoId`, `clave`, `alumnoId`, `creadoPor` | Lo que el usuario resolvió en la vista previa de una carga (sección 6.2). Único por `{ fuente, cursoId, clave }`. `clave` es el nombre normalizado, no el texto del archivo |
 | `registroAuditoria` | `usuarioId`, `accion`, `recurso`, `recursoId`, `alumnoId`, `ip`, `fecha` | Solo se agregan registros, nunca se editan. Se conservan por un tiempo definido (⏳ a acordar) |
+
+**Observaciones, lo implementado (`backend/src/observaciones/`):**
+
+- **Esquema:** `alumnoId`, `cursoId`, `anio`, `tipo`, `detalle` (máx. 1000 caracteres), `autorId`, `creadoEn` y `actualizadoEn`.
+- **Tipos:** solo `general` y `psicosocial` (`TIPOS_OBSERVACION`). ⏳ Falta decidir si se agregan `pedagogica`, `convivencia` y `pie` (este último con `pie.ver`), como en la tabla de arriba, o si el diseño se queda con los dos tipos actuales.
+- **Crear:** `POST /api/alumnos/:id/observaciones` con `{ tipo?, detalle, anio? }` y el permiso `observaciones.crear`. El tipo por defecto es `general`. Una `psicosocial` exige además `observaciones.verPsicosocial` (si no, 403).
+- **Alcance:** se guarda con el curso de la matrícula activa del alumno (la del `anio` pedido, si viene) que esté en el alcance del usuario. Si el alumno no está en sus cursos, responde 403. Si no existe, 404.
+- **Leer:** solo en la ficha (`observaciones`, sección 9.1). No hay endpoint de listado ni de edición.
+- ⏳ Crear una observación todavía **no** queda en `registroAuditoria`.
+
+**Consulta de la auditoría:** `GET /api/auditoria?limite=100` con `auditoria.ver`. Devuelve los registros más recientes primero (`id`, `usuarioId`, `accion`, `recurso`, `recursoId`, `alumnoId`, `ip`, `fecha`). `limite` va de 1 a 200 (por defecto, 100). Todavía no filtra por usuario, acción ni fecha.
+
+Las acciones y los recursos que se pueden registrar están en `backend/src/comun/auditoria.ts` (`ACCIONES_AUDITORIA` y `RECURSOS_AUDITORIA`):
+
+- **Acciones:** `inicioSesion`, `cierreSesion`, `accesoDenegado`, `ficha.ver`, `carga.crear`, `alumno.ingresar`, `alumno.corregir`, `usuario.crear`, `usuario.actualizar` y `rol.actualizarPermisos`.
+- **Una acción nueva** se agrega primero a esa lista. Para registrarla se emite `EVENTO_AUDITORIA_ACCESO` con un `NuevoRegistroAuditoria`.
 
 ---
 
@@ -611,7 +627,6 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
 |------|----------|--------------------|-------------------|
 | **Un alumno con IPE recibe RUN** (p. ej. un alumno migrante que regulariza su situación) | La carga lo busca solo por el número que trae el archivo. Como no lo encuentra por el RUN nuevo, **lo crea de nuevo**: el mismo alumno queda dos veces, activo en el mismo curso. Las cargas que identifican por nombre (asistencia, DIA, Letrapps) lo ven **ambiguo**, y su historial queda partido en dos registros. | En la vista previa sale como `nuevo` aunque ya exista. **Antes de confirmar**, agregarle el RUN al alumno existente con `PATCH /api/alumnos/:id`. Así la carga lo encuentra. | Si no se encuentra por RUN, buscar en el curso a un alumno con IPE y el mismo `claveNombre`, y marcar la fila como "posible mismo alumno". Conviene hacerlo **antes de cargar datos reales**. |
 | **La matrícula no guarda su `cargaId`** | La asistencia y los resultados sí guardan la carga que los creó, pero las matrículas no. La auditoría registra quién subió la nómina y cuándo (`carga.crear`), pero **no qué alumnos cambió**. Por eso no se puede revertir automáticamente una carga equivocada (p. ej. una nómina antigua que reactiva un retiro). | Volver a subir la nómina correcta: la carga deja cada matrícula como dice el archivo. Corregir a mano lo que haga falta. | Agregar `cargaId` a `Matricula` y guardarlo al crear, matricular o actualizar. |
-| **Refactor de `rama-pablo`** | Su rama exige `firmaBytes` en toda estrategia y cambia cómo se emite la auditoría. Al juntar las ramas, `NominaSigeEstrategia` **no compila** hasta adaptarla. | Nada: el CI corre build y tests en cada PR, así que el error se ve antes de mergear. | Declarar `firmaBytes = FIRMAS_ARCHIVO.PDF` y usar `EVENTO_AUDITORIA_ACCESO` (lo adapta Pablo). |
 | **Retirados con alertas** | El motor de alertas recalcula solo a los alumnos activos. Las alertas y el semáforo que un alumno tenía antes de su retiro quedan como estaban. | No afecta los listados, el resumen del curso ni el dashboard, que solo cuentan a los activos. La ficha del retirado sigue mostrando su último semáforo. | Cerrar las alertas de un alumno al retirarlo. |
 
 #### Notas: reporte semestral de la escuela
@@ -879,10 +894,11 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 - **`estrategias/letrapps.estrategia.ts`** (`LetrappsEstrategia`, PGT-11): lee el PDF con `parsers/letrapps.parser.ts` (comparte con la asistencia el extractor de texto `parsers/pdf.ts`) y guarda en `resultadosEvaluacion` con área `lenguaje` y `resultados: { ppm, velocidad, calidad, textoLeido }`. El usuario elige el **año** (`anio`, porque el archivo no lo trae) y la **medición** (`momento`), que se compara con la "Medición N° X" del archivo. Las categorías se guardan como en la sección 3.6; una desconocida es error de esa fila.
 - Cada estrategia que extiende la base decide dónde guarda (`guardarFilas`).
 - **`estrategias/nomina-sige.estrategia.ts`** (`NominaSigeEstrategia`, PGT-22): **no** extiende la base, porque identifica por RUN o IPE y crea alumnos (ver abajo).
-- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; Letrapps: `cargas.evaluaciones` y `.pdf`; la asistencia: `cargas.asistencia` y `.pdf`; la nómina: `alumnos.gestionar` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
+- **Cada estrategia declara su `permiso`, su `extension` y su `firmaBytes`** (el DIA: `cargas.evaluaciones` y `.xlsx`; Letrapps: `cargas.evaluaciones` y `.pdf`; la asistencia: `cargas.asistencia` y `.pdf`; la nómina: `alumnos.gestionar` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso, la extensión y que los primeros bytes del archivo correspondan a su formato (`firmas-archivo.ts`, `FIRMAS_ARCHIVO`). Si no corresponden, responde 400.
+- **Registro:** las estrategias se inyectan juntas con el token `ESTRATEGIAS_CARGA` (`cargas.module.ts`), y `CargasService` arma el mapa por `fuente`. Los lectores de PDF comparten `parsers/pdf-layout.ts` (agrupar por página y por línea). El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
 - **Alias de nombres** (sección 6.2): `ProcesadorCargaBase` busca primero el alias de la fuente y el curso y, si no hay, por nombre. Un alias solo vale mientras el alumno siga matriculado en el curso ese año. Al confirmar, cada fila resuelta con un alumno guarda su alias; las descartadas (`null`) no.
 
-**Nómina del SIGE (PGT-22).** `AlumnosService.planificarNomina` decide qué hacer con cada fila, sin guardar nada (vista previa y confirmación), y `aplicarNomina` lo guarda con `save()`. El **año** es `anio` o, si no viene, el de las fechas de incorporación. El curso y el alcance se revisan como en las demás cargas.
+**Nómina del SIGE (PGT-22).** `NominaAlumnosService.planificarNomina` (`backend/src/alumnos/nomina-alumnos.service.ts`) decide qué hacer con cada fila, sin guardar nada (vista previa y confirmación), y `aplicarNomina` lo guarda con `save()`. El **año** es `anio` o, si no viene, el de las fechas de incorporación. El curso y el alcance se revisan como en las demás cargas.
 
 | Situación del alumno (por RUT o IPE) | `accion` |
 |--------------------------------------|----------|
@@ -1038,9 +1054,38 @@ Los permisos se guardan en la colección `roles` y la **Directora puede editarlo
 - **Excepción:** en `/api/cargas` el permiso depende de la fuente del archivo, así que los endpoints solo exigen sesión y `CargasService` revisa el permiso que declara cada estrategia (sección 6.2.1).
 - **Roles iniciales:** se crean al iniciar la API si no existen, también en producción. Los ya existentes no se modifican, para no pisar lo que edite la Directora.
 - `usuarios.rol` guarda el **código** del rol (p. ej. `"docente"`).
-- Por ahora existen los roles `directora` y `docente`, con los permisos de la tabla. ⏳ Faltan los demás roles.
+- **Los 9 roles** están en `ROLES_INICIALES`. `directora` y `docente` tienen los permisos de la tabla. Los otros 7 parten con permisos **distintos de la propuesta** (ver abajo).
 - **La Directora siempre tiene todos los permisos:** al iniciar la API recibe los permisos nuevos del catálogo y recupera los que se le hayan quitado. Así nunca pierde el acceso a la administración.
-- ⏳ **Pendiente:** registrar los accesos denegados en `registroAuditoria` (módulo de auditoría) y la administración de usuarios y roles (PGT-51).
+- **Accesos denegados:** el guard registra cada 403 en `registroAuditoria` (`accesoDenegado`). Los cambios de usuarios y de permisos de un rol también quedan registrados (`usuario.crear`, `usuario.actualizar` y `rol.actualizarPermisos`).
+- **Administración (PGT-51):** `/api/usuarios` y `/api/usuarios/roles` (ver abajo).
+
+**Permisos iniciales que difieren de la tabla de arriba** ⏳ (decidir con la escuela cuál se queda y dejar el código y la tabla iguales):
+
+| Rol | En el código, y no en la tabla | En la tabla, y no en el código |
+|-----|--------------------------------|--------------------------------|
+| `inspectorGeneral` | `reportes.exportar`, `auditoria.ver` | `simce.ver` |
+| `jefeTecnico` | `cursos.gestionar` | `cargas.asistencia`, `observaciones.crear`, `pie.ver` |
+| `coordinadoraConvivencia` | `reportes.exportar` | `observaciones.verPsicosocial`, `simce.ver` |
+| `evaluadora` | — | `alertas.gestionar`, `observaciones.crear` |
+| `orientador` | `reportes.exportar` | `alertas.gestionar`, `observaciones.verPsicosocial`, `simce.ver` |
+| `duplaPsicosocial` | `reportes.exportar` | `simce.ver` |
+| `coordinadoraPie` | `reportes.exportar` | `alertas.gestionar`, `simce.ver` |
+
+- **Lo más delicado:** `auditoria.ver` para el Inspector General. El registro incluye la IP y los identificadores de quien entra a cada ficha, y la tabla lo deja solo a la Directora.
+- **Para cambiarlos:** los roles iniciales solo se crean si no existen. Cambiar `ROLES_INICIALES` no modifica una base que ya tiene los roles. Ahí se editan con `PATCH /api/usuarios/roles/:codigo/permisos`.
+
+**API de usuarios y roles** (con `usuarios.gestionar`):
+
+| Método y ruta | Uso |
+|---------------|-----|
+| `GET /api/usuarios` | Lista de usuarios |
+| `POST /api/usuarios` | Agrega un correo a la lista blanca: `{ correo, nombre, rol, cursoIds?, activo? }` |
+| `PATCH /api/usuarios/:id` | Cambia nombre, rol, cursos o `activo`. Un usuario no puede cambiarse su propio rol ni desactivarse |
+| `GET /api/usuarios/roles` | Roles con su alcance y permisos |
+| `PATCH /api/usuarios/roles/:codigo/permisos` | Reemplaza los permisos de un rol. A `directora` no se le puede quitar `usuarios.gestionar`, y al reiniciar la API recupera todos los permisos |
+
+- **Forma de un usuario:** `{ id, correo, nombre, rol, cursoIds, activo, ultimoAcceso }`. Se devuelve `id`, no `_id`, y no vienen las fechas de creación ni de actualización.
+- **Forma de un rol:** `{ codigo, nombre, jerarquia, alcance, permisos }`.
 
 ### 7.4 Alcance por curso
 
@@ -1160,15 +1205,16 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 | Ruta | Vista | Contenido | Estado |
 |------|-------|-----------|--------|
 | `/ingresar` | Inicio de sesión | Botón de Google; mensaje claro si el correo no está autorizado | ✅ |
-| `/` | **Vista general**, con dos pestañas en la barra superior | **Listado de alumnos** (por defecto): selector de curso (`?curso=<id>`) y tabla de alumnos del curso, cada uno con enlace a su ficha. Es la vista de curso: no tiene ruta propia. ⏳ Falta sumar semáforo, % de asistencia, promedios y último resultado externo | ✅ Listado con datos de la API |
-| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ⏳ Diseño con datos de ejemplo (`frontend/src/datos/ejemplo.ts`, con la etiqueta "Datos de ejemplo"); la API ya entrega la asistencia y el semáforo (`GET /api/dashboard`, sección 9.3), falta conectarla. Las tarjetas de notas quedan "pendiente de Mi Aula" |
-| `/alumnos/:id` | **Ficha del alumno** | Resumen y semáforo; asistencia en el tiempo; notas por asignatura (Lenguaje y Matemática destacadas); línea de tiempo de evaluaciones externas; alertas activas e historial; observaciones (según permisos) | ✅ Datos, matrícula y evaluaciones externas (DIA con % por eje). ⏳ Semáforo, alertas y asistencia (la API ya los entrega), notas y observaciones |
-| `/cargas` | Cargas | Una pestaña por fuente y una tarjeta por curso: subir archivo, vista previa, resolver filas dudosas, guardar e informe de errores por fila. Las tarjetas muestran lo ya cargado (`GET /api/cargas`). Exige `cargas.evaluaciones` | ✅ DIA (Lectura y Matemática). ⏳ Letrapps, SEPA y Mi Aula aparecen como "Pronto" |
+| `/` | **Vista general**, con dos pestañas en la barra superior | **Listado de alumnos** (por defecto): selector de curso (`?curso=<id>`) y tabla de alumnos del curso, cada uno con enlace a su ficha. Es la vista de curso: no tiene ruta propia | ✅ Tabla con semáforo y % de asistencia (`GET /api/cursos/:id/resumen`) y resumen del curso. ⏳ Promedios ("por definir") y último resultado externo |
+| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ✅ Asistencia y semáforo con datos reales (`GET /api/dashboard`, sección 9.3). Las notas aparecen "por definir" |
+| `/alumnos/:id` | **Ficha del alumno** | Resumen y semáforo; asistencia en el tiempo; notas por asignatura (Lenguaje y Matemática destacadas); línea de tiempo de evaluaciones externas; alertas activas e historial; observaciones (según permisos) | ✅ Datos, matrícula, asistencia por semestre, semáforo, alertas y evaluaciones (DIA y Letrapps). ⏳ Notas ("por definir") y observaciones (la API ya las entrega y las crea) |
+| `/cargas` | Cargas | Una pestaña por fuente y una tarjeta por curso: subir archivo, vista previa, resolver filas dudosas, guardar e informe de errores por fila. Las tarjetas muestran lo ya cargado (`GET /api/cargas`). Exige `cargas.evaluaciones` | ✅ DIA, Letrapps y asistencia de Mi Aula. ⏳ SEPA y notas aparecen como "Pronto" |
+| `/cursos` | Cursos y alumnos | Cursos del año, ingreso manual de alumnos y carga de la nómina del SIGE. Exige `alumnos.gestionar` | ✅ |
 | `/simce` | SIMCE | Resultados de la escuela por año, nivel y asignatura | ⏳ |
-| `/admin/usuarios` | Usuarios | Lista blanca: agregar o desactivar correos, asignar roles y, a los docentes, sus cursos | ⏳ (la API ya existe) |
+| `/admin/usuarios` | Usuarios | Lista blanca: agregar o desactivar correos, asignar roles y, a los docentes, sus cursos. Exige `usuarios.gestionar` | ✅ |
 | `/admin/roles` | Roles y permisos | Matriz editable (solo Directora) | ⏳ (la API ya existe) |
 | `/admin/reglas` | Reglas de alerta | Edición de umbrales | ⏳ |
-| `/admin/auditoria` | Auditoría | Consulta del registro de accesos (solo Directora) | ⏳ |
+| `/admin/auditoria` | Auditoría | Consulta del registro de accesos (solo Directora) | ⏳ (la API ya existe: `GET /api/auditoria`, sección 3.10) |
 
 - **Estructura:** todas las rutas, salvo `/ingresar`, van dentro de `RutaProtegida` (sesión) y de `LayoutPrincipal` (`Topbar` con el menú `Sidebar`). Las que exigen un permiso se envuelven en `<RutaProtegida permiso="…" />`.
 
@@ -1200,6 +1246,10 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
     "id": "…", "tipo": "asistencia", "area": null, "severidad": "critica",
     "detalle": { "periodo": "2026-S2", "porcentaje": 45, "categoria": "critica", "diasPresente": 9, "diasTrabajados": 20, "desde": null, "hasta": 50 },
     "estado": "activa", "fechaDeteccion": "2026-10-05T12:00:00.000Z"
+  }],
+  "observaciones": [{
+    "id": "…", "alumnoId": "…", "cursoId": "…", "anio": 2026,
+    "tipo": "general", "detalle": "…", "autorId": "…"
   }]
 }
 ```
@@ -1212,7 +1262,8 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - **Implementación (PGT-27):** `asistencia`, `semaforo` y `alertas` son del año de la matrícula activa o, si no hay, de la más reciente.
   - **`asistencia`:** un elemento por semestre con datos, el último es el semestre en curso. Lista vacía si no hay.
   - **`semaforo` y `alertas`** solo vienen si el usuario tiene `alertas.ver`; sin el permiso, las claves **no aparecen**. `semaforo: null` es "sin datos". `alertas` trae las abiertas (`activa` o `enSeguimiento`).
-- ⏳ **Notas** no vienen todavía: dependen del formato de Mi Aula. El frontend muestra esa sección como pendiente.
+- **`observaciones`** son las del mismo año, de la más reciente a la más antigua. Las `psicosocial` solo vienen con `observaciones.verPsicosocial`. ⏳ No traen la fecha ni el nombre del autor (solo `autorId`).
+- ⏳ **Notas** no vienen todavía: cómo cargarlas está por decidir (sección 1). El frontend las muestra como "por definir".
 - **Auditoría:** cada acceso registra `ficha.ver`, con `alumnoId`.
 - **Errores:** 400 si el id no es válido, 404 si el alumno no existe.
 
