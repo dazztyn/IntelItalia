@@ -3,6 +3,11 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { DatosResultado } from '../interfaces/datos-resultado.interface';
 import { ResultadoEvaluacionPopulado } from '../interfaces/resultado-evaluacion-populado.interface';
+import type {
+  CambioNivelNormalizado,
+  ResultadoParaAlerta,
+  ResultadoPorClasificar,
+} from '../interfaces/resultado-para-alerta.interface';
 import {
   ResultadoEvaluacion,
   ResultadoEvaluacionDocument,
@@ -96,6 +101,95 @@ export class MongooseEvaluacionesRepository extends EvaluacionesRepository {
         a.tipoEvaluacionId.codigo.localeCompare(b.tipoEvaluacionId.codigo) ||
         orden(a) - orden(b) ||
         a.area.localeCompare(b.area),
+    );
+  }
+
+  async listarParaAlertas(
+    alumnoIds: Types.ObjectId[],
+    anio: number,
+  ): Promise<ResultadoParaAlerta[]> {
+    if (alumnoIds.length === 0) return [];
+    const resultados = await this.resultadoModel
+      .find(
+        { alumnoId: { $in: alumnoIds }, anio, nivelNormalizado: { $ne: null } },
+        'alumnoId tipoEvaluacionId momento area nivelNormalizado',
+      )
+      .populate<PobladoTipoEvaluacion>('tipoEvaluacionId', 'codigo momentos')
+      .lean()
+      .exec();
+
+    return resultados.flatMap(
+      ({
+        alumnoId,
+        tipoEvaluacionId: tipo,
+        momento,
+        area,
+        nivelNormalizado,
+      }) =>
+        tipo && nivelNormalizado
+          ? [
+              {
+                alumnoId,
+                codigo: tipo.codigo,
+                momentos: tipo.momentos,
+                momento,
+                area,
+                nivelNormalizado,
+              },
+            ]
+          : [],
+    );
+  }
+
+  listarTipos(): Promise<TipoEvaluacionDocument[]> {
+    return this.tipoModel.find().exec();
+  }
+
+  async sincronizarReglasNormalizacion(
+    tipos: TipoEvaluacion[],
+  ): Promise<number> {
+    if (tipos.length === 0) return 0;
+    const resultado = await this.tipoModel.bulkWrite(
+      tipos.map((tipo) => ({
+        updateOne: {
+          filter: { codigo: tipo.codigo },
+          update: { $set: { reglaNormalizacion: tipo.reglaNormalizacion } },
+          // Sin `actualizadoEn`: así `modifiedCount` cuenta solo las reglas que cambiaron.
+          timestamps: false,
+        },
+      })),
+    );
+    return resultado.modifiedCount;
+  }
+
+  async listarResultadosPorAnio(
+    anio: number,
+  ): Promise<ResultadoPorClasificar[]> {
+    const resultados = await this.resultadoModel
+      .find({ anio }, 'tipoEvaluacionId cursoId resultados nivelNormalizado')
+      .lean()
+      .exec();
+    return resultados.map((r) => ({
+      id: r._id,
+      tipoEvaluacionId: r.tipoEvaluacionId,
+      cursoId: r.cursoId,
+      resultados: r.resultados,
+      nivelNormalizado: r.nivelNormalizado,
+    }));
+  }
+
+  async actualizarNivelesLote(
+    cambios: CambioNivelNormalizado[],
+  ): Promise<void> {
+    if (cambios.length === 0) return;
+    // `nivelNormalizado` no es un campo calculado: bulkWrite no se salta nada.
+    await this.resultadoModel.bulkWrite(
+      cambios.map(({ id, nivelNormalizado }) => ({
+        updateOne: {
+          filter: { _id: id },
+          update: { $set: { nivelNormalizado } },
+        },
+      })),
     );
   }
 }

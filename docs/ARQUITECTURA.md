@@ -333,12 +333,16 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
       orden: ["noLector", "silabica", "palabraAPalabra", "unidadesCortas", "fluida"] },
     { clave: "textoLeido", tipo: "texto" }              // p. ej. "Cómo plantar un árbol"
   ],
-  reglaNormalizacion: {
+  reglaNormalizacion: {                                 // ⏳ PROVISIONAL, a validar con la Jefa Técnica
     tipo: "estandarNivel",                              // distancia a la categoría estándar del nivel
-    campos: ["velocidad", "calidad"],
-    estandarPorNivel: { "3": { velocidad: "medioAlta", calidad: "unidadesCortas" } },  // ⏳ resto de niveles
-    // ⏳ por definir con la escuela; propuesta: en el estándar o sobre él → adecuado,
-    //    una categoría bajo él → medio, dos o más → bajo
+    campos: ["calidad"],                                // con varios campos manda el peor
+    toleranciaMedio: 1,                                 // en el estándar o sobre él → adecuado; 1 bajo → medio; 2+ → bajo
+    estandarPorNivel: {                                 // estándar Mineduc de la Medición N° 1 (sección 4.3)
+      "1": { velocidad: "medioAlta", calidad: "silabica" },
+      "2": { velocidad: "medioAlta", calidad: "palabraAPalabra" },
+      "3": { velocidad: "medioAlta", calidad: "unidadesCortas" },  // igual en 4° y 5°
+      "6": { velocidad: "medioAlta", calidad: "fluida" }           // igual en 7° y 8°
+    }
   },
   activo: true
 }
@@ -366,7 +370,9 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
 ```
 
 - **Tipos de normalización:** `mapa` (categoría → nivel), `rangos` (número → nivel) y `estandarNivel` (posición respecto de la categoría esperada para el nivel del alumno). Cada instrumento usa **su propio criterio**; el catálogo solo dice cómo traducirlo a la escala común.
-- **Implementación (PGT-54):** colección y servicio en `backend/src/evaluaciones/`. El catálogo trae `DIA` y `LETRAPPS` (PGT-11), definidos en `tipos-iniciales.ts`, que se crean al iniciar la API si no existen, como los roles. La `reglaNormalizacion` del DIA tiene `rangos: []` hasta que la escuela defina los cortes (⏳), y la de Letrapps solo trae el estándar de 3° (⏳). SEPA se agrega con su carga.
+- **Implementación (PGT-54):** colección y servicio en `backend/src/evaluaciones/`. El catálogo trae `DIA` y `LETRAPPS` (PGT-11), definidos en `tipos-iniciales.ts`, que se crean al iniciar la API si no existen, como los roles. La `reglaNormalizacion` del DIA tiene `rangos: []` hasta que la escuela defina los cortes (⏳), y la de Letrapps trae el estándar de 1° a 8° (provisional, sección 4.3). SEPA se agrega con su carga.
+- **Cálculo:** `normalizarResultado` (`backend/src/evaluaciones/normalizacion.ts`) implementa solo `estandarNivel`; con otra regla, un nivel sin estándar (PK, K) o una categoría desconocida devuelve `null`. `LetrappsEstrategia` lo usa al guardar, con el nivel del curso.
+- **Cambiar una regla en una base que ya existe:** los tipos iniciales no se pisan al iniciar la API. Después de editar `tipos-iniciales.ts`, correr `npm run renormalizar-evaluaciones -- <año>`: copia la regla a la base, vuelve a clasificar los resultados del año y recalcula las alertas. ⏳ Cuando exista una API para editar la regla, este script dejará de copiarla desde el código.
 
 ### 3.7 `resultadosEvaluacion`
 
@@ -388,7 +394,7 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
 ```
 
 - **Índice único:** `{ alumnoId, tipoEvaluacionId, anio, momento, area }`.
-- **Implementación (PGT-54):** `EvaluacionesService.guardarResultado` hace un upsert por el índice único, así que recargar un archivo actualiza en vez de duplicar. Mientras no haya cortes, el DIA se guarda con `nivelNormalizado: null` ("sin clasificar"): no genera alertas, y la ficha muestra los porcentajes. Letrapps también se guarda con `nivelNormalizado: null` hasta tener el estándar de cada nivel.
+- **Implementación (PGT-54):** `EvaluacionesService.guardarResultado` hace un upsert por el índice único, así que recargar un archivo actualiza en vez de duplicar. Mientras no haya cortes, el DIA se guarda con `nivelNormalizado: null` ("sin clasificar"): no genera alertas, y la ficha muestra los porcentajes. Letrapps se clasifica al guardar con el estándar de su nivel (provisional, sección 4.3), y queda `null` si no se puede (p. ej. un curso sin estándar).
 
 ### 3.8 `resultadosSimce`
 
@@ -512,8 +518,8 @@ Resultados **agregados de la escuela**, sin datos por alumno.
 **Observaciones, lo implementado (`backend/src/observaciones/`):**
 
 - **Esquema:** `alumnoId`, `cursoId`, `anio`, `tipo`, `detalle` (máx. 1000 caracteres), `autorId`, `creadoEn` y `actualizadoEn`.
-- **Tipos:** solo `general` y `psicosocial` (`TIPOS_OBSERVACION`). ⏳ Falta decidir si se agregan `pedagogica`, `convivencia` y `pie` (este último con `pie.ver`), como en la tabla de arriba, o si el diseño se queda con los dos tipos actuales.
-- **Crear:** `POST /api/alumnos/:id/observaciones` con `{ tipo?, detalle, anio? }` y el permiso `observaciones.crear`. El tipo por defecto es `general`. Una `psicosocial` exige además `observaciones.verPsicosocial` (si no, 403).
+- **Tipos:** los cinco de la tabla (`TIPOS_OBSERVACION`). Las `psicosocial` exigen `observaciones.verPsicosocial` y las `pie`, `pie.ver`, tanto para crearlas como para verlas. El perfil del alumno las muestra y permite crearlas (`ObservacionesPerfil.tsx`).
+- **Crear:** `POST /api/alumnos/:id/observaciones` con `{ tipo?, detalle, anio? }` y el permiso `observaciones.crear`. El tipo por defecto es `general`. Una `psicosocial` exige además `observaciones.verPsicosocial`, y una `pie`, `pie.ver` (si no, 403).
 - **Alcance:** se guarda con el curso de la matrícula activa del alumno (la del `anio` pedido, si viene) que esté en el alcance del usuario. Si el alumno no está en sus cursos, responde 403. Si no existe, 404.
 - **Leer:** solo en la ficha (`observaciones`, sección 9.1). No hay endpoint de listado ni de edición.
 - ⏳ Crear una observación todavía **no** queda en `registroAuditoria`.
@@ -569,9 +575,22 @@ Cada instrumento usa su propia escala: porcentaje de logro, categorías, palabra
 
 | Instrumento | Criterio propio | Traducción propuesta |
 |-------------|-----------------|----------------------|
-| **Letrapps** | Categorías de velocidad y calidad, y un **estándar Mineduc** por nivel (en 3°: velocidad *Medio alta*, calidad *Unidades Cortas*) | `estandarNivel`: en el estándar o sobre él → `adecuado`; una categoría bajo él → `medio`; dos o más → `bajo`. ⏳ Confirmar con la escuela y obtener el estándar de cada nivel. ⏳ Definir si manda la velocidad, la calidad o la peor de las dos |
+| **Letrapps** | Categorías de velocidad y calidad, y un **estándar Mineduc** por nivel (tabla de abajo) | `estandarNivel` **solo sobre la calidad**: en el estándar o sobre él → `adecuado`; una categoría bajo él → `medio`; dos o más → `bajo`. ⏳ **Provisional**, a validar con la Jefa Técnica |
 | **DIA** | Solo porcentajes por eje u OA, sin nivel de logro por alumno | `rangos` sobre el promedio de los porcentajes. ⏳ Cortes a definir por la escuela |
 | **SEPA** | Porcentajes por eje, porcentaje del área y puntaje | ⏳ A definir cuando se tenga el formato de carga |
+
+**Estándar Mineduc de Letrapps.** Lo muestran los gráficos de cada informe, como la línea "Estándar Mineduc". Se tomó de los informes de la Medición N° 1 de 1° a 8° (diciembre 2026) y vale para las tres mediciones. ⏳ No se sabe si cambia en las mediciones 2 y 3.
+
+| Nivel | Velocidad | Calidad |
+|-------|-----------|---------|
+| 1° | Medio alta | Silábica |
+| 2° | Medio alta | Palabra a palabra |
+| 3°, 4° y 5° | Medio alta | Unidades cortas |
+| 6°, 7° y 8° | Medio alta | Fluida |
+
+- **La velocidad ya viene ajustada al nivel:** Letrapps la clasifica según el curso (95 ppm es "Muy rápida" en 2° y 120 ppm es "Muy lenta" en 7°), por eso su estándar es "Medio alta" en todos los niveles.
+- **Por qué solo la calidad:** en los 204 alumnos de las muestras, la velocidad dejaba al 83% en `bajo` (28 de 29 en 7°), y el semáforo dejaría de distinguir a quién priorizar. Con la calidad queda: 70 `adecuado`, 71 `medio` y 63 `bajo` (31%). La velocidad se guarda y se muestra en la ficha.
+- **1°:** el estándar de calidad es Silábica, así que un "No lector" queda en `medio` y no en `bajo`. ⏳ Confirmar con la escuela.
 
 ### 4.4 Formatos recibidos
 
@@ -700,11 +719,11 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
 
 - **Categorías de velocidad**, de menor a mayor: No Lector, Muy lenta, Lenta, Medio baja, Medio alta, Rápida, Muy rápida.
 - **Categorías de calidad**, de menor a mayor: No Lector (NL), Silábica (SL), Palabra a Palabra (PP), Unidades Cortas (UC), Fluida (FL).
-- **Estándar Mineduc:** los gráficos del informe muestran la categoría esperada para el nivel. En 3° básico es velocidad *Medio alta* y calidad *Unidades Cortas*. ⏳ Falta el estándar de los otros niveles.
-- **Ojo:** una tabla larga puede seguir en la página siguiente, así que el parser debe leer todas las páginas antes de los gráficos. En la muestra, la fila que no cupo queda **arriba** de la página 2, sin encabezado de columnas, y **debajo** de ella se repite el encabezado del informe.
+- **Estándar Mineduc:** los gráficos del informe muestran la categoría esperada para el nivel. La tabla de 1° a 8° está en la sección 4.3.
+- **Ojo:** una tabla larga puede seguir en la página siguiente, así que el parser debe leer todas las páginas antes de los gráficos. El orden en que pdf.js entrega los textos de la página 2 varía entre informes (en 3°, la fila sale antes que el encabezado repetido; en 6°, con 3 filas en la página 2, también). Por eso el lector ubica cada fila por su `#`, no por el orden. Se probó con los informes censurados de 1° a 8° (medición 1): lee todas las filas, incluidas las de la página 2 de 6°.
 - **No trae el año ni la fecha** en ninguna parte: lo elige el usuario al cargar.
 - La columna Calidad va **centrada**, así que sus textos empiezan a la izquierda de su título: velocidad y calidad se leen por orden, no por posición de columna.
-- ⏳ La muestra no trae alumnos ausentes. Mientras no se vea uno, una fila con nombre y sin PPM se trata como "sin resultado".
+- **Ausentes:** no aparecen en la tabla. El `#` salta (p. ej. en 1° faltan el 12 y el 16, "17 de 19 estudiantes"). Una fila con nombre y sin PPM, que no se ha visto, se trata igual como "sin resultado".
 - ⏳ PK y K: falta una muestra (el lector solo reconoce "N° Básico X").
 
 #### DIA (Agencia de Calidad)
@@ -802,6 +821,26 @@ Criterios entregados por la escuela:
 |-----------|-----------|
 | Último resultado del área (DIA, Letrapps o SEPA) en nivel `bajo` | alta |
 | Último resultado en nivel `medio` y anterior también `medio` o peor | media |
+
+**Implementación (provisional, a validar con la Jefa Técnica):** `EvaluadorEvaluacionesExternas` (`backend/src/alertas/evaluadores/`), con la regla `evaluacionesExternas`:
+
+```javascript
+parametros: { severidadBajo: "alta", severidadMedio: "media", medioSoloSiSeRepite: true }
+```
+
+- **Una alerta por instrumento y área**, no una por área. `tipo` es el código del instrumento en minúsculas (`letrapps`, después `dia` o `sepa`). Hoy solo Letrapps tiene nivel normalizado: el DIA empezará a alertar cuando tenga cortes, sin cambiar el evaluador.
+- **"Último" y "anterior"** son mediciones del **mismo año**, en el orden de `tiposEvaluacion.momentos`, no en el de carga. Un ausente no tiene resultado, así que se compara con la medición anterior que sí tenga.
+- **Con `medioSoloSiSeRepite: false`**, un `medio` siempre alerta.
+- **`detalle`:** `{ instrumento, momento, nivelNormalizado, momentoAnterior, nivelAnterior }`.
+- **Datos:** el motor trae en una consulta por curso los resultados del año con nivel normalizado (`EvaluacionesService.listarParaAlertas`). Un alumno con resultados, pero sin alerta, queda en 🟢 y no en "sin datos".
+- **Ejemplos** (M = medición):
+
+| M1 | M2 | M3 | Después de M1 | Después de M2 | Después de M3 |
+|----|----|----|---------------|---------------|---------------|
+| bajo | medio | adecuado | 🟠 | 🟡 | 🟢 |
+| medio | medio | medio | 🟢 | 🟡 | 🟡 |
+| adecuado | medio | bajo | 🟢 | 🟢 | 🟠 |
+| medio | adecuado | medio | 🟢 | 🟢 | 🟢 |
 
 #### d) Alertas cruzadas
 
@@ -1258,11 +1297,11 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - **Alcance:** un usuario con `cursosAsignados` solo ve a los alumnos con alguna matrícula en sus cursos. Si no, responde **403** y registra `accesoDenegado`.
 - **`pie`** solo viene si el usuario tiene `pie.ver` (sección 8.2). Puede ser `null` si el alumno no tiene el dato. Sin el permiso, el campo **no aparece**.
 - **Orden:** `matriculas` va del año más reciente al más antiguo. `evaluaciones` también, y dentro del año va por instrumento, momento (en el orden del instrumento: diagnóstico, monitoreo, cierre) y área.
-- **`nivelNormalizado: null`** significa "sin clasificar": el DIA todavía no tiene cortes (sección 4.3).
+- **`nivelNormalizado: null`** significa "sin clasificar": el DIA todavía no tiene cortes (sección 4.3). Letrapps sí viene clasificado (`bajo`, `medio` o `adecuado`), con el criterio provisional de la sección 4.3.
 - **Implementación (PGT-27):** `asistencia`, `semaforo` y `alertas` son del año de la matrícula activa o, si no hay, de la más reciente.
   - **`asistencia`:** un elemento por semestre con datos, el último es el semestre en curso. Lista vacía si no hay.
   - **`semaforo` y `alertas`** solo vienen si el usuario tiene `alertas.ver`; sin el permiso, las claves **no aparecen**. `semaforo: null` es "sin datos". `alertas` trae las abiertas (`activa` o `enSeguimiento`).
-- **`observaciones`** son las del mismo año, de la más reciente a la más antigua. Las `psicosocial` solo vienen con `observaciones.verPsicosocial`. ⏳ No traen la fecha ni el nombre del autor (solo `autorId`).
+- **`observaciones`** son las del mismo año, de la más reciente a la más antigua. Las `psicosocial` solo vienen con `observaciones.verPsicosocial`, y las `pie` solo con `pie.ver`. ⏳ No traen la fecha ni el nombre del autor (solo `autorId`).
 - ⏳ **Notas** no vienen todavía: cómo cargarlas está por decidir (sección 1). El frontend las muestra como "por definir".
 - **Auditoría:** cada acceso registra `ficha.ver`, con `alumnoId`.
 - **Errores:** 400 si el id no es válido, 404 si el alumno no existe.

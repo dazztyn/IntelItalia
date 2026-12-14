@@ -1,4 +1,5 @@
 import type { ParametrosAsistencia } from './interfaces/asistencia-semestral.interface';
+import type { ParametrosEvaluacionesExternas } from './interfaces/evaluaciones-externas.interface';
 import type { ReglaAlerta } from './schemas/regla-alerta.schema';
 
 const PARAMETROS_ASISTENCIA: ParametrosAsistencia = {
@@ -16,6 +17,13 @@ const PARAMETROS_ASISTENCIA: ParametrosAsistencia = {
   ],
 };
 
+// ⏳ Provisional, a validar con la Jefa Técnica (sección 5.2 c).
+const PARAMETROS_EVALUACIONES_EXTERNAS: ParametrosEvaluacionesExternas = {
+  severidadBajo: 'alta',
+  severidadMedio: 'media',
+  medioSoloSiSeRepite: true,
+};
+
 /** Se crean al iniciar si no existen; las que ya existen no se tocan. */
 export const REGLAS_INICIALES: ReglaAlerta[] = [
   {
@@ -23,5 +31,12 @@ export const REGLAS_INICIALES: ReglaAlerta[] = [
     descripcion: 'Categorías de asistencia de la escuela (sección 5.2 a)',
     activa: true,
     parametros: PARAMETROS_ASISTENCIA,
+  },
+  {
+    codigo: 'evaluacionesExternas',
+    descripcion:
+      'Nivel normalizado de la última medición de cada evaluación externa (sección 5.2 c)',
+    activa: true,
+    parametros: PARAMETROS_EVALUACIONES_EXTERNAS,
   },
 ];

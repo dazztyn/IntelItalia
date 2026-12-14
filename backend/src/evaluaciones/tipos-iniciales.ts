@@ -57,13 +57,22 @@ export const TIPOS_EVALUACION_INICIALES: TipoEvaluacion[] = [
       },
       { clave: 'textoLeido', tipo: 'texto' },
     ],
-    // ⏳ Falta el estándar de los otros niveles y decidir si manda la velocidad o la
-    // calidad; mientras, nivelNormalizado = null.
+    // ⏳ PROVISIONAL, a validar con la Jefa Técnica (sección 4.3). Estándar Mineduc
+    // de la Medición N° 1 de cada nivel (sirve para todas las mediciones). Solo
+    // cuenta la calidad: la velocidad dejaba al 83% de las muestras en "bajo".
     reglaNormalizacion: {
       tipo: 'estandarNivel',
-      campos: ['velocidad', 'calidad'],
+      campos: ['calidad'],
+      toleranciaMedio: 1,
       estandarPorNivel: {
+        '1': { velocidad: 'medioAlta', calidad: 'silabica' },
+        '2': { velocidad: 'medioAlta', calidad: 'palabraAPalabra' },
         '3': { velocidad: 'medioAlta', calidad: 'unidadesCortas' },
+        '4': { velocidad: 'medioAlta', calidad: 'unidadesCortas' },
+        '5': { velocidad: 'medioAlta', calidad: 'unidadesCortas' },
+        '6': { velocidad: 'medioAlta', calidad: 'fluida' },
+        '7': { velocidad: 'medioAlta', calidad: 'fluida' },
+        '8': { velocidad: 'medioAlta', calidad: 'fluida' },
       },
     },
     activo: true,

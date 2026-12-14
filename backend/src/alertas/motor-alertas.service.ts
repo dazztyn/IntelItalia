@@ -2,6 +2,7 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AsistenciasService } from '../asistencias/asistencias.service';
 import { CursosService } from '../cursos/cursos.service';
+import { EvaluacionesService } from '../evaluaciones/evaluaciones.service';
 import { CONSULTA_ALUMNOS_CURSO, EVALUADORES } from './alertas.tokens';
 import { conciliar, semaforoPorSeveridad } from './conciliar';
 import type { CambiosAlertasLote } from './interfaces/cambios-alertas-lote.interface';
@@ -35,6 +36,7 @@ export class MotorAlertasService implements OnModuleInit {
     private readonly alumnos: ConsultaAlumnosCurso,
     private readonly asistenciasService: AsistenciasService,
     private readonly cursosService: CursosService,
+    private readonly evaluacionesService: EvaluacionesService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -55,11 +57,13 @@ export class MotorAlertasService implements OnModuleInit {
 
     const reglas = new Map(reglasActivas.map((r) => [r.codigo, r]));
     const ids = alumnos.map((alumno) => alumno._id);
-    const [meses, abiertas] = await Promise.all([
+    const [meses, evaluaciones, abiertas] = await Promise.all([
       this.asistenciasService.listarPorAlumnos(ids, anio),
+      this.evaluacionesService.listarParaAlertas(ids, anio),
       this.alertasRepo.listarAbiertas(ids, anio),
     ]);
     const mesesDe = agruparPorAlumno(meses);
+    const evaluacionesDe = agruparPorAlumno(evaluaciones);
     const abiertasDe = agruparPorAlumno(abiertas);
     const ahora = new Date();
 
@@ -77,6 +81,7 @@ export class MotorAlertasService implements OnModuleInit {
           alumnoId,
           anio,
           asistenciaMensual: mesesDe.get(clave) ?? [],
+          evaluaciones: evaluacionesDe.get(clave) ?? [],
         },
         cursoId,
         reglas,

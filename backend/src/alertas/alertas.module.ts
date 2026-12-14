@@ -3,12 +3,14 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AlumnosModule } from '../alumnos/alumnos.module';
 import { AlumnosService } from '../alumnos/alumnos.service';
 import { AsistenciasModule } from '../asistencias/asistencias.module';
+import { EvaluacionesModule } from '../evaluaciones/evaluaciones.module';
 import { CursosModule } from '../cursos/cursos.module';
 import { AlertasListener } from './alertas.listener';
 import { AlertasService } from './alertas.service';
 import { CONSULTA_ALUMNOS_CURSO, EVALUADORES } from './alertas.tokens';
 import { DashboardController } from './dashboard.controller';
 import { EvaluadorAsistencia } from './evaluadores/evaluador-asistencia';
+import { EvaluadorEvaluacionesExternas } from './evaluadores/evaluador-evaluaciones-externas';
 import type { EvaluadorAlerta } from './interfaces/evaluador-alerta.interface';
 import { MotorAlertasService } from './motor-alertas.service';
 import { AlertasRepository } from './repositorios/alertas.repository';
@@ -35,6 +37,7 @@ import { ReglaAlerta, ReglaAlertaSchema } from './schemas/regla-alerta.schema';
     AlumnosModule,
     CursosModule,
     AsistenciasModule,
+    EvaluacionesModule,
   ],
   controllers: [ResumenCursoController, DashboardController],
   providers: [
@@ -42,10 +45,11 @@ import { ReglaAlerta, ReglaAlertaSchema } from './schemas/regla-alerta.schema';
     MotorAlertasService,
     AlertasListener,
     EvaluadorAsistencia,
+    EvaluadorEvaluacionesExternas,
     // Un tipo de alerta nuevo se suma aquí.
     {
       provide: EVALUADORES,
-      inject: [EvaluadorAsistencia],
+      inject: [EvaluadorAsistencia, EvaluadorEvaluacionesExternas],
       useFactory: (...evaluadores: EvaluadorAlerta[]) => evaluadores,
     },
     {

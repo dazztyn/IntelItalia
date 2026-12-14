@@ -6,6 +6,7 @@ import { Connection, Model, Types } from 'mongoose';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AlumnosService } from './../src/alumnos/alumnos.service';
+import { MotorAlertasService } from './../src/alertas/motor-alertas.service';
 import { AppModule } from './../src/app.module';
 import { Asistencia } from './../src/asistencias/schemas/asistencia.schema';
 import { RegistroAuditoria } from './../src/auditoria/schemas/registro-auditoria.schema';
@@ -14,6 +15,7 @@ import { configurarApp } from './../src/configurar-app';
 import { CursosService } from './../src/cursos/cursos.service';
 import { EvaluacionesService } from './../src/evaluaciones/evaluaciones.service';
 import { ResultadoEvaluacion } from './../src/evaluaciones/schemas/resultado-evaluacion.schema';
+import { TipoEvaluacion } from './../src/evaluaciones/schemas/tipo-evaluacion.schema';
 import { CLIENTE_REDIS_SALUD } from './../src/salud/salud.service';
 import { SemillaModule } from './../src/semilla/semilla.module';
 import { SemillaService } from './../src/semilla/semilla.service';
@@ -81,6 +83,8 @@ describe('Carga del DIA (e2e)', () => {
     }
     await app.get(SemillaService).ejecutar(ANIO);
     await app.get(EvaluacionesService).asegurarTiposIniciales();
+    // Para que Letrapps genere su alerta al confirmar.
+    await app.get(MotorAlertasService).asegurarReglasIniciales();
     resultados = app.get<Model<ResultadoEvaluacion>>(
       getModelToken(ResultadoEvaluacion.name),
     );
@@ -693,10 +697,11 @@ describe('Carga del DIA (e2e)', () => {
         .find({ alumnoId: new Types.ObjectId(alumnoA), momento: 'medicion1' })
         .lean();
       expect(guardados).toHaveLength(1);
+      // No Lector en 3° (estándar Unidades cortas): tres categorías bajo él.
       expect(guardados[0]).toMatchObject({
         anio: ANIO,
         area: 'lenguaje',
-        nivelNormalizado: null,
+        nivelNormalizado: 'bajo',
       });
 
       const ficha = cuerpo(
@@ -704,10 +709,57 @@ describe('Carga del DIA (e2e)', () => {
           .get(`/api/alumnos/${alumnoA}`)
           .set('x-usuario-prueba', directoraId)
           .expect(200),
-      ) as { evaluaciones: unknown[] };
+      ) as { evaluaciones: unknown[]; semaforo: string; alertas: unknown[] };
       expect(ficha.evaluaciones).toContainEqual(
         expect.objectContaining({ tipo: 'LETRAPPS', momento: 'medicion1' }),
       );
+      // La carga recalcula el curso: `bajo` es una alerta alta (sección 5.2 c).
+      expect(ficha.semaforo).toBe('naranjo');
+      expect(ficha.alertas).toContainEqual(
+        expect.objectContaining({
+          tipo: 'letrapps',
+          area: 'lenguaje',
+          severidad: 'alta',
+          detalle: expect.objectContaining({
+            nivelNormalizado: 'bajo',
+          }) as unknown,
+        }),
+      );
+    });
+
+    it('renormalizarAnio trae la regla del código y reclasifica', async () => {
+      // Una base con la regla vieja (sin estándar de 3°) y el resultado sin clasificar.
+      const tipos = app.get<Model<TipoEvaluacion>>(
+        getModelToken(TipoEvaluacion.name),
+      );
+      await tipos.updateOne(
+        { codigo: 'LETRAPPS' },
+        { $set: { 'reglaNormalizacion.estandarPorNivel': {} } },
+      );
+      await resultados.updateMany({}, { $set: { nivelNormalizado: null } });
+
+      const tercero = await app.get(CursosService).resolverCurso(ANIO, '3');
+      if (tercero.estado !== 'encontrado') throw new Error('sin 3°');
+      const evaluaciones = app.get(EvaluacionesService);
+      const nivelPorCurso = new Map([[String(tercero.curso._id), '3']]);
+
+      expect(await evaluaciones.renormalizarAnio(ANIO, nivelPorCurso)).toEqual({
+        tiposActualizados: 1,
+        resultadosCambiados: 1,
+      });
+      expect(
+        await resultados
+          .findOne({
+            alumnoId: new Types.ObjectId(alumnoA),
+            momento: 'medicion1',
+          })
+          .lean(),
+      ).toMatchObject({ nivelNormalizado: 'bajo' });
+      // Sin cambios, no reescribe nada.
+      expect(await evaluaciones.renormalizarAnio(ANIO, nivelPorCurso)).toEqual({
+        tiposActualizados: 0,
+        resultadosCambiados: 0,
+      });
     });
 
     it('un docente no carga Letrapps de un curso que no es suyo', async () => {

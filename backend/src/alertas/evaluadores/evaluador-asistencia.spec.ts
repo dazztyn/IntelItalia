@@ -8,6 +8,7 @@ const evaluar = (...meses: [string, number, number][]) =>
     {
       alumnoId: new Types.ObjectId(),
       anio: 2026,
+      evaluaciones: [],
       asistenciaMensual: meses.map(
         ([periodo, diasPresente, diasTrabajados]) => ({
           periodo,

@@ -4,6 +4,8 @@ import { AlumnosService } from '../../alumnos/alumnos.service';
 import { CursoDocument } from '../../cursos/curso.schema';
 import { CursosService } from '../../cursos/cursos.service';
 import { EvaluacionesService } from '../../evaluaciones/evaluaciones.service';
+import { normalizarResultado } from '../../evaluaciones/normalizacion';
+import type { TipoEvaluacionDocument } from '../../evaluaciones/schemas/tipo-evaluacion.schema';
 import { CargaDto } from '../dto/carga.dto';
 import { FIRMAS_ARCHIVO } from '../firmas-archivo';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
@@ -26,7 +28,7 @@ interface DatosLetrapps {
 }
 
 interface MetaLetrapps {
-  tipoId: Types.ObjectId;
+  tipo: TipoEvaluacionDocument;
   momento: string;
 }
 
@@ -96,7 +98,7 @@ export class LetrappsEstrategia extends ProcesadorCargaBase<
       momento,
       ejes: [],
       filas,
-      meta: { tipoId: tipo._id, momento },
+      meta: { tipo, momento },
     };
   }
 
@@ -118,14 +120,17 @@ export class LetrappsEstrategia extends ProcesadorCargaBase<
     return this.evaluacionesService.guardarResultadosLote(
       filasAprobadas.map(({ filaOriginal, alumnoId }) => ({
         alumnoId: new Types.ObjectId(alumnoId),
-        tipoEvaluacionId: meta.tipoId,
+        tipoEvaluacionId: meta.tipo._id,
         cursoId: curso._id,
         anio,
         momento: meta.momento,
         area: 'lenguaje' as const,
         resultados: { ...filaOriginal.datos },
-        // ⏳ Falta el estándar de cada nivel (sección 4.3).
-        nivelNormalizado: null,
+        nivelNormalizado: normalizarResultado(
+          meta.tipo,
+          curso.nivel,
+          filaOriginal.datos,
+        ),
         cargaId,
       })),
     );
