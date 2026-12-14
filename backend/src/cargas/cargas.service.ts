@@ -162,9 +162,13 @@ export class CargasService {
     if (!usuario.permisos.includes(estrategia.permiso)) {
       throw new ForbiddenException();
     }
-    if (!archivo.originalname.toLowerCase().endsWith(estrategia.extension)) {
+    const nombre = archivo.originalname.toLowerCase();
+    if (!nombre.endsWith(estrategia.extension)) {
+      // El diagnóstico del DIA llega en .xls; exceljs solo lee .xlsx (sección 4.4).
       throw new BadRequestException(
-        `Solo se aceptan archivos ${estrategia.extension}`,
+        estrategia.extension === '.xlsx' && nombre.endsWith('.xls')
+          ? 'El archivo es .xls (formato antiguo): ábralo en Excel y guárdelo como .xlsx'
+          : `Solo se aceptan archivos ${estrategia.extension}`,
       );
     }
     if (!tieneFirma(archivo.buffer, estrategia.firmaBytes)) {
