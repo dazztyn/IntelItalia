@@ -1,4 +1,4 @@
-import { NuevoRegistroAuditoria } from './interfaces/nuevo-registro-auditoria.interface';
+import { NuevoRegistroAuditoria } from '../comun/auditoria';
 
 export abstract class AuditoriaRepository {
   abstract registrar(datos: NuevoRegistroAuditoria): Promise<void>;

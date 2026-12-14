@@ -7,6 +7,7 @@ import {
 } from '../../asistencias/asistencias.service';
 import { CursoDocument } from '../../cursos/curso.schema';
 import { CursosService } from '../../cursos/cursos.service';
+import { FIRMAS_ARCHIVO } from '../firmas-archivo';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
 import { DatosFilaVistaPrevia } from '../interfaces/vista-previa.interface';
 import { parsearAsistencia } from '../parsers/asistencia.parser';
@@ -39,6 +40,7 @@ export class MiAulaAsistenciaEstrategia extends ProcesadorCargaBase<
   readonly fuente: FuenteCarga = 'miAulaAsistencia';
   readonly permiso = 'cargas.asistencia' as const;
   readonly extension = '.pdf';
+  readonly firmaBytes = FIRMAS_ARCHIVO.PDF;
 
   constructor(
     cursosService: CursosService,

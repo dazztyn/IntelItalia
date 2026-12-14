@@ -6,17 +6,18 @@ import { CursoDocument } from '../../cursos/curso.schema';
 import { CursosService } from '../../cursos/cursos.service';
 import { EvaluacionesService } from '../../evaluaciones/evaluaciones.service';
 import { CargaDto } from '../dto/carga.dto';
+import { FIRMAS_ARCHIVO } from '../firmas-archivo';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
-import {
-  DatosParseados,
-  FilaAprobada,
-  FilaExtraida,
-} from './estrategia-carga.interface';
 import { DatosDia, MetaDia } from '../interfaces/estrategia-dia.interface';
 import { DatosFilaVistaPrevia } from '../interfaces/vista-previa.interface';
 import { FormatoInvalidoError, parsearDia } from '../parsers/dia.parser';
 import { AliasNombresRepository } from '../repositorios/alias-nombres.repository';
 import { FuenteCarga } from '../schemas/carga.schema';
+import {
+  DatosParseados,
+  FilaAprobada,
+  FilaExtraida,
+} from './estrategia-carga.interface';
 import { ProcesadorCargaBase } from './procesador-carga.base';
 
 @Injectable()
@@ -24,6 +25,7 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
   readonly fuente: FuenteCarga = 'dia';
   readonly permiso = 'cargas.evaluaciones' as const;
   readonly extension = '.xlsx';
+  readonly firmaBytes = FIRMAS_ARCHIVO.XLSX;
 
   constructor(
     cursosService: CursosService,

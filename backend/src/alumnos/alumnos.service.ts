@@ -288,7 +288,7 @@ export class AlumnosService {
     ip: string,
     accion: 'alumno.ingresar' | 'alumno.corregir',
   ) {
-    this.eventos.emit('auditoria.acceso', {
+    const registro: NuevoRegistroAuditoria = {
       usuarioId: usuario.id,
       accion,
       recurso: 'alumnos',
@@ -296,7 +296,8 @@ export class AlumnosService {
       alumnoId,
       ip,
       fecha: new Date(),
-    });
+    };
+    this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
   }
 }
 

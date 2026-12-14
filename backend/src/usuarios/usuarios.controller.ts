@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { Types } from 'mongoose';
 import {
   RequierePermisos,
@@ -24,14 +25,22 @@ export class UsuariosController {
 
   @Post()
   @RequierePermisos('usuarios.gestionar')
-  crearUsuario(@Body() dto: CrearUsuarioDto): Promise<UsuarioDocument> {
-    return this.usuariosService.registrarEnListaBlanca({
-      correo: dto.correo,
-      nombre: dto.nombre,
-      rol: dto.rol,
-      cursoIds: dto.cursoIds?.map((id) => new Types.ObjectId(id)),
-      activo: dto.activo,
-    });
+  crearUsuario(
+    @Body() dto: CrearUsuarioDto,
+    @Req() peticion: Request,
+    @UsuarioActual() usuarioActual?: UsuarioAutorizado,
+  ): Promise<UsuarioDocument> {
+    return this.usuariosService.registrarEnListaBlanca(
+      {
+        correo: dto.correo,
+        nombre: dto.nombre,
+        rol: dto.rol,
+        cursoIds: dto.cursoIds?.map((id) => new Types.ObjectId(id)),
+        activo: dto.activo,
+      },
+      usuarioActual?.id,
+      peticion.ip || 'desconocida',
+    );
   }
 
   @Patch(':id')
@@ -39,6 +48,7 @@ export class UsuariosController {
   actualizarUsuario(
     @Param('id') id: string,
     @Body() dto: ActualizarUsuarioDto,
+    @Req() peticion: Request,
     @UsuarioActual() usuarioActual?: UsuarioAutorizado,
   ): Promise<UsuarioDocument> {
     return this.usuariosService.actualizarUsuario(
@@ -50,6 +60,7 @@ export class UsuariosController {
         activo: dto.activo,
       },
       usuarioActual?.id,
+      peticion.ip || 'desconocida',
     );
   }
 
@@ -64,7 +75,14 @@ export class UsuariosController {
   actualizarPermisosRol(
     @Param('codigo') codigo: string,
     @Body() dto: ActualizarPermisosRolDto,
+    @Req() peticion: Request,
+    @UsuarioActual() usuarioActual?: UsuarioAutorizado,
   ): Promise<RolDocument> {
-    return this.usuariosService.actualizarPermisosRol(codigo, dto.permisos);
+    return this.usuariosService.actualizarPermisosRol(
+      codigo,
+      dto.permisos,
+      usuarioActual?.id,
+      peticion.ip || 'desconocida',
+    );
   }
 }

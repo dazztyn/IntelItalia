@@ -12,19 +12,19 @@ import type { Permiso } from '../../usuarios/permisos';
 import { CargaDto } from '../dto/carga.dto';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
 import {
-  DatosParseados,
-  EstrategiaCarga,
-  FilaAprobada,
-  FilaExtraida,
-  ResultadoProcesamientoCarga,
-} from './estrategia-carga.interface';
-import {
   DatosFilaVistaPrevia,
   FilaVistaPrevia,
   VistaPrevia,
 } from '../interfaces/vista-previa.interface';
 import { AliasNombresRepository } from '../repositorios/alias-nombres.repository';
 import { ErrorFila, FuenteCarga } from '../schemas/carga.schema';
+import {
+  DatosParseados,
+  EstrategiaCarga,
+  FilaAprobada,
+  FilaExtraida,
+  ResultadoProcesamientoCarga,
+} from './estrategia-carga.interface';
 
 export abstract class ProcesadorCargaBase<
   TDatos,
@@ -33,6 +33,7 @@ export abstract class ProcesadorCargaBase<
   abstract readonly fuente: FuenteCarga;
   abstract readonly permiso: Permiso;
   abstract readonly extension: string;
+  abstract readonly firmaBytes: readonly number[];
 
   constructor(
     protected readonly cursosService: CursosService,

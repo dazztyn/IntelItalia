@@ -7,21 +7,25 @@ import {
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
-import type { Request } from 'express';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  esRecursoAuditoria,
+  EVENTO_AUDITORIA_ACCESO,
+  type NuevoRegistroAuditoria,
+  type RecursoAuditoria,
+} from '../../comun/auditoria';
 import {
   CLAVE_PERMISOS,
   CLAVE_PUBLICA,
   CLAVE_SOLO_AUTENTICADO,
   EXTRACTOR_SESION_HTTP,
-  SolicitudAutorizada,
+  type ExtractorSesionHttp,
+  type SolicitudAutorizada,
 } from '../../comun/autorizacion';
 import type { Permiso } from '../permisos';
 import { UsuariosService } from '../usuarios.service';
-
-export interface ExtractorSesionHttp {
-  extraerUsuarioIdDePeticion(peticion: Request): Promise<string | null>;
-}
 
 // Guard global (docs/ARQUITECTURA.md, sección 7.3): revisa *qué* acción se puede
 // hacer. *Sobre qué datos* lo filtran los servicios con el alcance (alcance.ts).
@@ -30,6 +34,7 @@ export class PermisosGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly usuariosService: UsuariosService,
+    private readonly eventos: EventEmitter2,
     @Optional()
     @Inject(EXTRACTOR_SESION_HTTP)
     private readonly extractorSesion?: ExtractorSesionHttp,
@@ -78,6 +83,21 @@ export class PermisosGuard implements CanActivate {
       !requeridos?.length ||
       !requeridos.every((permiso) => usuario.permisos.includes(permiso))
     ) {
+      const ruta = this.reflector.get<string | string[] | undefined>(
+        PATH_METADATA,
+        contexto.getClass(),
+      );
+      const recurso: RecursoAuditoria =
+        typeof ruta === 'string' && esRecursoAuditoria(ruta) ? ruta : 'api';
+
+      const registro: NuevoRegistroAuditoria = {
+        usuarioId: usuario.id,
+        accion: 'accesoDenegado',
+        recurso,
+        ip: solicitud.ip || 'desconocida',
+        fecha: new Date(),
+      };
+      this.eventos.emit(EVENTO_AUDITORIA_ACCESO, registro);
       throw new ForbiddenException();
     }
 
