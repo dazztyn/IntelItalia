@@ -35,7 +35,7 @@ const SUBIDOS: EstadoArchivo['tipo'][] = ['guardado', 'previo']
 /** Estados en que el curso tiene archivo (por guardar o ya guardado). */
 const CON_ARCHIVO: EstadoArchivo['tipo'][] = ['listo', 'guardado', 'previo']
 
-// ⏳ Decisión del equipo pendiente:
+// Decisión del equipo pendiente:
 // - true: "Guardar" se habilita solo cuando todos los cursos tienen archivo (diseño original).
 // - false: basta con un archivo listo, porque los archivos no llegan de todos los cursos a la vez.
 // En ambos casos, toda fila dudosa debe tener una decisión antes de guardar.
@@ -63,15 +63,20 @@ export function CargaEvaluaciones() {
   const [archivos, setArchivos] = useState<Record<string, Record<string, EstadoArchivo>>>({})
   const [guardando, setGuardando] = useState(false)
   const [resumen, setResumen] = useState<ResumenCurso[] | null>(null)
-  const botonGuardar = useEnPantalla<HTMLButtonElement>()
+  const {
+    elemento: botonGuardar,
+    asignar: asignarBotonGuardar,
+    visible: guardarVisible,
+  } = useEnPantalla<HTMLButtonElement>()
+
 
   function irAlSiguientePaso() {
     const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const pendiente = document.querySelector<HTMLElement>('[data-por-resolver]')
-    const boton = botonGuardar.ref.current
-    const destino = !puedeGuardar && pendiente ? pendiente : boton
+    const destino = !puedeGuardar && pendiente ? pendiente : botonGuardar
     destino?.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'center' })
-    const enfocable = destino === boton ? boton : destino?.querySelector('select')
+    // El foco queda en lo que hay que usar: el primer selector de fila o el botón.
+    const enfocable = destino === botonGuardar ? botonGuardar : destino?.querySelector('select')
     enfocable?.focus({ preventScroll: true })
   }
   const tipo = TIPOS_CARGA.find((t) => t.id === tipoId) ?? TIPOS_CARGA[0]
@@ -143,9 +148,12 @@ export function CargaEvaluaciones() {
 
     let siguiente: EstadoArchivo
     try {
-      const vista = await previsualizarCarga(archivo, tipo.fuente, momentoParaEnviar(tipo, periodo))
-      // El año va primero: con otro año, el backend asigna el archivo al curso de ese año
-      // y la comparación de curso daría un mensaje confuso ("es de 3° Básico").
+            const vista = await previsualizarCarga({
+        archivo,
+        fuente: tipo.fuente,
+        momento: momentoParaEnviar(tipo, periodo),
+        anio,
+      })
       if (vista.anio !== anio) {
         siguiente = { tipo: 'invalido', archivo, mensaje: `Este archivo es de ${vista.anio}, no de ${anio}` }
       } else if (vista.curso.id !== curso.id) {
@@ -220,7 +228,10 @@ export function CargaEvaluaciones() {
       const estado = estadoDe(tipo, curso.id)
       if (estado.tipo !== 'listo') continue
       try {
-        const resultado = await confirmarCarga(estado.archivo, tipo.fuente, momento, estado.resoluciones)
+                const resultado = await confirmarCarga(
+          { archivo: estado.archivo, fuente: tipo.fuente, momento, anio },
+          estado.resoluciones,
+        )
         fijar(claveTab, curso.id, { tipo: 'guardado', resultado })
         resultados.push({ curso: curso.nombre, resultado })
       } catch (error) {
@@ -231,11 +242,11 @@ export function CargaEvaluaciones() {
     }
 
     setGuardando(false)
-    // Las fichas en memoria no se refrescan solas: así muestran los resultados nuevos.
-    // Las cargas, para que las tarjetas, el selector y las pestañas reflejen lo guardado.
     await Promise.all([
       clienteConsultas.invalidateQueries({ queryKey: ['alumnos'] }),
       clienteConsultas.invalidateQueries({ queryKey: ['cargas'] }),
+      clienteConsultas.invalidateQueries({ queryKey: ['cursos'] }),
+      clienteConsultas.invalidateQueries({ queryKey: ['dashboard'] }),
     ])
     setResumen(resultados)
   }
@@ -353,7 +364,7 @@ export function CargaEvaluaciones() {
           )}
           <button
             type="button"
-            ref={botonGuardar.ref}
+            ref={asignarBotonGuardar}
             onClick={() => void guardar()}
             disabled={!puedeGuardar}
             className={`rounded-md px-6 py-2.5 font-semibold transition-colors ${
@@ -366,7 +377,7 @@ export function CargaEvaluaciones() {
           </button>
         </div>
       </div>
-            {listos.length > 0 && !guardando && !botonGuardar.visible && (
+            {listos.length > 0 && !guardando && !guardarVisible && (
         <FlechaGuardar porResolver={!todoResuelto} alClic={irAlSiguientePaso} />
       )}
       <ModalResultadoCarga resumen={resumen} alCerrar={() => setResumen(null)} />

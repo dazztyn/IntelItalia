@@ -60,14 +60,69 @@ export interface ResultadoEvaluacionFicha {
   nivelNormalizado: 'bajo' | 'medio' | 'adecuado' | null
 }
 
+export type Severidad = 'informativa' | 'media' | 'alta' | 'critica'
+
+export interface AsistenciaSemestre {
+  /** "2026-S2". */
+  periodo: string
+  diasPresente: number
+  diasTrabajados: number
+  /** 0 a 100. */
+  porcentaje: number
+  categoria: CategoriaAsistencia
+}
+
+export interface AlertaFicha {
+  id: string
+  /** Texto abierto: hoy "asistencia"; después, promedio, DIA… */
+  tipo: string
+  area: Area | null
+  severidad: Severidad
+  /** Los datos que generaron la alerta; su forma depende del tipo. */
+  detalle: Record<string, unknown>
+  estado: 'activa' | 'enSeguimiento' | 'cerrada'
+  fechaDeteccion: string
+}
+
 export interface FichaAlumno extends AlumnoListado {
   matriculas: Array<{
     anio: number
     estado: 'activa' | 'retirada' | 'trasladada'
     curso: { id: string; nombre: string | null }
   }>
+  /** Dato sensible: solo viene si el usuario tiene el permiso pie.ver. */
   pie?: { participa: boolean; tipoNee: 'transitoria' | 'permanente' | null } | null
   evaluaciones: ResultadoEvaluacionFicha[]
+  /** Del año de la matrícula activa. */
+  asistencia: AsistenciaSemestre[]
+  /** Solo con alertas.ver. null = sin datos (nunca verde). */
+  semaforo?: Semaforo | null
+  /** Solo con alertas.ver. */
+  alertas?: AlertaFicha[]
+}
+
+export type CategoriaAsistencia = 'esperado' | 'reiterada' | 'grave' | 'critica'
+
+export interface FilaResumenCurso extends AlumnoListado {
+  porcentajeAsistencia: number | null
+  categoriaAsistencia: CategoriaAsistencia | null
+  /** "2026-S2". */
+  periodoAsistencia: string | null
+  /** Solo con alertas.ver. null = sin datos (nunca se muestra como verde). */
+  semaforo?: Semaforo | null
+  alertasActivas?: number
+  promedios?: { lenguaje: PromedioArea; matematica: PromedioArea }
+}
+/** Promedio de un área con el color que calcula el backend según reglasAlerta. */
+export interface PromedioArea {
+  promedio: number | null
   semaforo: Semaforo | null
-  alertas: unknown[]
+}
+export type ConteoSemaforo = Record<Semaforo | 'sinDatos', number>
+
+export interface ResumenCurso {
+  curso: { id: string; nombre: string; anio: number }
+  alumnos: FilaResumenCurso[]
+  /** Solo con alertas.ver. */
+  conteo?: ConteoSemaforo
 }

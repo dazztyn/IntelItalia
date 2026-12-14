@@ -1,5 +1,11 @@
 export type EstadoFila =
-  'encontrado' | 'ambiguo' | 'noEncontrado' | 'sinResultado' | 'error';
+  | 'encontrado'
+  | 'ambiguo'
+  | 'noEncontrado'
+  | 'sinResultado'
+  | 'error'
+  /** Solo la nómina: el alumno se va a crear. */
+  | 'nuevo';
 
 export interface FilaVistaPrevia {
   fila: number;

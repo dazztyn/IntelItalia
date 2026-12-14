@@ -60,14 +60,16 @@ services:
         condition: service_healthy
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Falta GOOGLE_CLIENT_ID en .env}
     restart: unless-stopped
     ports:
       - '${PUERTO_WEB:-8080}:80'
     depends_on:
       api:
         condition: service_healthy
-
 volumes:
   datos-mongo:
   datos-redis:

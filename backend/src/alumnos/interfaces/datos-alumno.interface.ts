@@ -12,6 +12,8 @@ export interface DatosAlumno {
     anio: number;
     cursoId: Types.ObjectId;
     estado?: EstadoMatricula;
+    fechaIngreso?: Date | null;
+    fechaRetiro?: Date | null;
   }>;
   pie?: DatosPie;
 }

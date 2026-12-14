@@ -19,6 +19,13 @@ export class Matricula {
 
   @Prop({ type: String, enum: ESTADOS_MATRICULA, default: 'activa' })
   estado: EstadoMatricula;
+
+  /** Fechas de la nómina del SIGE; el ingreso manual las deja en `null`. */
+  @Prop({ type: Date, default: null })
+  fechaIngreso: Date | null;
+
+  @Prop({ type: Date, default: null })
+  fechaRetiro: Date | null;
 }
 export const MatriculaSchema = SchemaFactory.createForClass(Matricula);
 

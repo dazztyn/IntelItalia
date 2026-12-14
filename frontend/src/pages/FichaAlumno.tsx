@@ -1,87 +1,68 @@
-import { useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { ErrorApi } from '../api/cliente'
-import { MOMENTOS_DIA, NOMBRE_AREA, NOMBRE_EJE } from '../datos/tiposCarga'
+import { EncabezadoPerfil } from '../components/perfiles/EncabezadoPerfil'
+import { EvaluacionesPerfil } from '../components/perfiles/EvaluacionesPerfil'
+import { InformacionPerfil } from '../components/perfiles/InformacionPerfil'
+import { ResumenPerfil } from '../components/perfiles/ResumenPerfil'
+import { SeguimientoPie } from '../components/perfiles/SeguimientoPie'
 import { useFicha } from '../hooks/consultas'
-import { formatoPorcentaje, formatoRut } from '../utils/format'
-
-const nombreMomento = (momento: string) =>
-  MOMENTOS_DIA.find((opcion) => opcion.valor === momento)?.etiqueta ?? momento
-const nombreArea = (area: string) => NOMBRE_AREA[area as keyof typeof NOMBRE_AREA] ?? area
 
 function mensajeDeError(error: unknown): string {
   if (error instanceof ErrorApi && error.estado === 403) return 'Este alumno no está en tus cursos.'
   if (error instanceof ErrorApi && error.estado === 404) return 'El alumno no existe.'
-  return 'No pudimos cargar la ficha. Intenta de nuevo.'
+  return 'No pudimos cargar el perfil. Intenta de nuevo.'
 }
+
+const VOLVER = 'text-sm font-medium text-verde-texto hover:underline dark:text-emerald-400'
 
 export function FichaAlumno() {
   const { id = '' } = useParams()
-  const navegar = useNavigate()
   const ficha = useFicha(id)
 
-  const volver = (
-    <button
-      type="button"
-      onClick={() => navegar(-1)}
-      className="mb-4 text-sm font-medium text-verde-texto hover:underline dark:text-emerald-400"
-    >
-      ← Volver
-    </button>
-  )
-
-  if (ficha.isPending) {
-    return <p className="text-center text-secundario">Cargando ficha…</p>
-  }
+  if (ficha.isPending) return <p className="text-center text-secundario">Cargando perfil…</p>
   if (ficha.isError) {
     return (
-      <div className="mx-auto max-w-4xl">
-        {volver}
-        <p role="alert">{mensajeDeError(ficha.error)}</p>
+      <div className="mx-auto max-w-6xl">
+        <Link to="/" className={VOLVER}>← Volver al listado</Link>
+        <p role="alert" className="mt-4">{mensajeDeError(ficha.error)}</p>
       </div>
     )
   }
 
   const alumno = ficha.data
-  const matriculaActual = alumno.matriculas[0]
+  const matricula = alumno.matriculas.find((m) => m.estado === 'activa') ?? alumno.matriculas[0]
+  const conSepa = matricula?.curso.nombre?.startsWith('2°') ?? false
 
   return (
-    <div className="mx-auto max-w-4xl">
-      {volver}
-      <h1 className="text-2xl font-semibold">
-        {alumno.nombres} {alumno.apellidoPaterno} {alumno.apellidoMaterno ?? ''}
-      </h1>
-      <p className="mt-1 text-sm text-secundario">
-        {matriculaActual?.curso.nombre ?? 'Sin curso'} · {matriculaActual?.anio}
-        {alumno.rut && ` · RUT ${formatoRut(alumno.rut)}`}
-      </p>
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+      <div>
+        <Link to={matricula ? `/?curso=${matricula.curso.id}` : '/'} className={VOLVER}>
+          ← Volver al listado
+        </Link>
+        <div className="mt-3">
+          <EncabezadoPerfil ficha={alumno} matricula={matricula} />
+        </div>
+      </div>
 
-      <h2 className="mt-8 font-semibold">Evaluaciones externas</h2>
-      {alumno.evaluaciones.length === 0 ? (
-        <p className="mt-2 text-sm text-secundario">
-          Todavía no hay resultados cargados.
-        </p>
-      ) : (
-        <ul className="mt-2 space-y-1 text-sm">
-          {alumno.evaluaciones.map((evaluacion) => {
-            const logro = evaluacion.resultados.porcentajeLogro
-            const ejes = evaluacion.resultados.porcentajesPorEje as Record<string, number> | null | undefined
-            return (
-              <li key={`${evaluacion.tipo}-${evaluacion.anio}-${evaluacion.momento}-${evaluacion.area}`}>
-                {evaluacion.tipo} {evaluacion.anio} · {nombreMomento(evaluacion.momento)} ·{' '}
-                {nombreArea(evaluacion.area)}:{' '}
-                <strong>{typeof logro === 'number' ? formatoPorcentaje(logro) : '—'}</strong>
-                {ejes && (
-                  <p className="text-xs text-tinta/60 dark:text-italia-blanco/60">
-                    {Object.entries(ejes)
-                      .map(([eje, valor]) => `${NOMBRE_EJE[eje] ?? eje} ${formatoPorcentaje(valor)}`)
-                      .join(' · ')}
-                  </p>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      <section aria-labelledby="titulo-overview">
+        <h2 id="titulo-overview" className="text-lg font-semibold">Resumen</h2>
+        <div className="mt-3">
+          <ResumenPerfil ficha={alumno} anio={matricula?.anio} conSepa={conSepa} />
+        </div>
+        <details className="group mt-3">
+          <summary className="cursor-pointer list-none text-sm font-medium text-verde-texto hover:underline dark:text-emerald-400">
+            <span className="group-open:hidden">Ver detalle de evaluaciones</span>
+            <span className="hidden group-open:inline">Ocultar detalle de evaluaciones</span>
+          </summary>
+          <div className="mt-3 rounded-xl border border-tinta/10 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-white/5">
+            <EvaluacionesPerfil evaluaciones={alumno.evaluaciones} anio={matricula?.anio} />
+          </div>
+        </details>
+      </section>
+
+      <InformacionPerfil ficha={alumno} />
+
+      {alumno.pie !== undefined && <SeguimientoPie pie={alumno.pie} />}
     </div>
   )
 }

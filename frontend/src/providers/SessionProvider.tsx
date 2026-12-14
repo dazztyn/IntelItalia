@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import * as api from '../api/autenticacion'
-import { clienteConsultas } from '../api/consultas'
+import { clienteConsultas } from '../api/clienteConsultas'
 import type { Usuario } from '../api/types'
 import { SesionContexto, type ValorSesion } from '../contexts/SessionContext'
 

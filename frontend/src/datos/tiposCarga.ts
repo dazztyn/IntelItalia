@@ -34,6 +34,11 @@ export const MOMENTOS_DIA: OpcionPeriodo[] = [
   { valor: 'cierre', etiqueta: 'Cierre' },
 ]
 
+export const MEDICIONES_LETRAPPS: OpcionPeriodo[] = [
+  { valor: 'medicion1', etiqueta: 'Medición 1' },
+  { valor: 'medicion2', etiqueta: 'Medición 2' },
+  { valor: 'medicion3', etiqueta: 'Medición 3' },
+]
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
@@ -124,7 +129,22 @@ export const TIPOS_CARGA: TipoCarga[] = [
       porDefecto: (anio) => mesPorDefecto(anio),
     },
   },
-  { id: 'letrapps', etiqueta: 'Letrapps', descripcion: 'Velocidad lectora.', fuente: null, niveles: TODOS_LOS_NIVELES, extension: '.pdf' },
+    {
+    id: 'letrapps',
+    etiqueta: 'Letrapps',
+    descripcion: 'Informe de velocidad lectora de Letrapps (.pdf) de cada curso.',
+    fuente: 'letrapps',
+    // El backend guarda Letrapps como Lectura: así la comparación de área y el historial calzan.
+    area: 'lenguaje',
+    niveles: NIVELES_BASICA,
+    extension: '.pdf',
+    periodo: {
+      tipo: 'momento',
+      etiqueta: 'Medición',
+      opciones: () => MEDICIONES_LETRAPPS,
+      porDefecto: () => 'medicion1',
+    },
+  },
   { id: 'sepa', etiqueta: 'SEPA', descripcion: 'Resultados de 2° básico.', fuente: null, niveles: ['2'], extension: '.pdf' },
   { id: 'notas', etiqueta: 'Notas', descripcion: 'Exportación de Mi Aula.', fuente: null, niveles: TODOS_LOS_NIVELES, extension: '.pdf' },
 ]
@@ -135,4 +155,21 @@ export const NOMBRE_EJE: Record<string, string> = {
   localizar: 'Localizar',
   interpretarRelacionar: 'Interpretar y relacionar',
   reflexionar: 'Reflexionar',
+}
+export const NOMBRE_VELOCIDAD: Record<string, string> = {
+  noLector: 'No lector',
+  muyLenta: 'Muy lenta',
+  lenta: 'Lenta',
+  medioBaja: 'Medio baja',
+  medioAlta: 'Medio alta',
+  rapida: 'Rápida',
+  muyRapida: 'Muy rápida',
+}
+
+export const NOMBRE_CALIDAD: Record<string, string> = {
+  noLector: 'No lector',
+  silabica: 'Silábica',
+  palabraAPalabra: 'Palabra a palabra',
+  unidadesCortas: 'Unidades cortas',
+  fluida: 'Fluida',
 }

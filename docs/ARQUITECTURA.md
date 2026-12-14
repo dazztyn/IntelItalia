@@ -56,6 +56,8 @@ Lo que la plataforma **debe centralizar y usar para emitir alertas**, siempre **
 
 La **prioridad** son las áreas de **Lenguaje y Matemática**.
 
+> **Notas: cómo cargarlas queda por decidir después del MVP.** Mi Aula no permite exportarlas, y el único documento disponible es un reporte semestral que arma la escuela (sección 4.4). Es demasiado espaciado para alertas oportunas. La opción propuesta es que la escuela suba **un Excel armado por ella a partir de los registros de calificaciones de Mi Aula**, con una frecuencia por acordar. El MVP centra las alertas en la asistencia y las evaluaciones externas.
+
 **Fuera del mínimo, pero contemplado en el diseño:**
 
 - **SIMCE:** solo entrega resultados agregados de la escuela, no por alumno. Irá en un módulo aparte, cuyo contenido está por definir. No se usa para las alertas individuales.
@@ -176,7 +178,8 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   nombreNormalizado: "ANA MARIA PEREZ SOTO",  // calculado: sin tildes, mayúsculas, palabras ordenadas
   fechaNacimiento: ISODate,      // ⏳ solo si Mi Aula la exporta y se usa
   matriculas: [
-    { anio: 2026, cursoId: ObjectId, estado: "activa" }   // activa | retirada | trasladada
+    { anio: 2026, cursoId: ObjectId, estado: "activa",   // activa | retirada | trasladada
+      fechaIngreso: ISODate, fechaRetiro: null }          // de la nómina del SIGE; null si se ingresó a mano
   ],
   pie: {                       // ⚠️ dato sensible: solo roles autorizados (ver sección 7)
     participa: true,
@@ -192,14 +195,14 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   - `nombreNormalizado` no depende del orden de nombres y apellidos: "Pérez Soto Ana María" y "Ana María Pérez Soto" dan la misma clave. Sirve para identificar al alumno en fuentes sin RUT;
   - `pie` tiene `select: false`: **no aparece en ninguna consulta** salvo que se pida explícitamente (`AlumnosService.obtenerDatosPie`), que solo se usará detrás del permiso `pie.ver`;
   - los alumnos se listan por curso con `GET /api/cursos/:id/alumnos` (sección 3.2), y la ficha de cada uno se obtiene con `GET /api/alumnos/:id` (sección 9.1).
-- **Ingreso manual y corrección:** para alumnos que llegan a mitad de semestre, o mientras no exista la nómina de Mi Aula. Los dos endpoints exigen `alumnos.gestionar` (hoy, solo la Directora) y el alcance por curso de la [sección 7.4](#74-alcance-por-curso):
+- **Ingreso manual y corrección:** para alumnos que llegan a mitad de semestre y todavía no salen en la nómina del SIGE (secciones 4.4 y 6.2.1). Los dos endpoints exigen `alumnos.gestionar` (hoy, solo la Directora) y el alcance por curso de la [sección 7.4](#74-alcance-por-curso):
 
 | Endpoint | Qué hace | Errores |
 |----------|----------|---------|
 | `POST /api/cursos/:id/alumnos` | Cuerpo `{ rut?, ipe?, nombres, apellidoPaterno, apellidoMaterno? }`. Crea al alumno con matrícula activa en el curso, en el año del curso. Si el RUT (o el IPE, si no hay RUT) ya existe, solo le agrega la matrícula y conserva sus datos. Responde 201 con los campos del listado y `existente` | 400 sin RUT ni IPE, con un RUT inválido o un cuerpo mal formado; 403 fuera del alcance; 404 si el curso no existe; 409 si ya tiene matrícula activa ese año, en este curso o en otro |
 | `PATCH /api/alumnos/:id` | Cuerpo con cualquiera de esos campos; `rut`, `ipe` y `apellidoMaterno` aceptan `null`. Se guarda con `save()`, que recalcula `nombreNormalizado` y vuelve a validar. Responde con los campos del listado | 400 sin campos, o si queda sin RUT ni IPE; 403 si ninguna matrícula está en su alcance; 404 si no existe; 409 si el RUT o IPE es de otro alumno |
 
-  - **Asistencia:** no se guarda una fecha de ingreso. Mi Aula entrega 0 y 0 en los meses sin matrícula (sección 4.4), y el % del semestre suma solo los meses con datos. ⏳ Falta confirmar cómo cuenta Mi Aula a un alumno que entra a mitad de mes.
+  - **Asistencia:** el cálculo no usa la fecha de ingreso de la matrícula. Mi Aula entrega 0 y 0 en los meses sin matrícula (sección 4.4), y el % del semestre suma solo los meses con datos. ⏳ Falta confirmar cómo cuenta Mi Aula a un alumno que entra a mitad de mes.
   - **Auditoría:** `alumno.ingresar` y `alumno.corregir`, solo con identificadores.
   - **Alias:** apuntan al `alumnoId`, así que corregir un nombre no los rompe.
   - ⏳ Retiro, traslado y cambio de curso: todavía no tienen endpoint.
@@ -242,6 +245,7 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   - El listado de alumnos **nunca** incluye `pie`, `nombreNormalizado` ni `matriculas` (minimización, sección 8.4).
   - Sin sesión responden 401, como todas las rutas protegidas (sección 7.3).
   - `GET /api/cursos/:id/resumen` suma la asistencia y el semáforo de cada alumno (sección 9.2).
+  - `GET /api/dashboard` entrega los totales de la escuela y de cada curso (sección 9.3).
 
 **Creación de cursos**, ambos con `@RequierePermisos('cursos.gestionar')` (hoy, solo la Directora):
 
@@ -275,7 +279,7 @@ Los identificadores entre colecciones (`alumnoId`, `cursoId`, etc.) son `ObjectI
   cursoId: ObjectId,
   asignaturaId: ObjectId,
   periodo: "2026-S1",         // semestre: "2026-S1" | "2026-S2" (la escuela trabaja por semestres)
-  numeroEvaluacion: 3,        // ⏳ pendiente de formato (¿Mi Aula exporta notas parciales o solo promedios?)
+  numeroEvaluacion: 3,        // solo para notas parciales; ⏳ depende de cómo se decida cargar las notas (sección 4.4)
   tipo: "parcial",            // "parcial" | "promedioPeriodo" | "promedioFinal"
   nota: 5.4,                  // 1.0–7.0 (1° a 8° básico)
   concepto: null,             // PK/K: "L" (logrado) | "ML" (medianamente logrado) | "PL" (por lograr) ⏳
@@ -499,7 +503,7 @@ Resultados **agregados de la escuela**, sin datos por alumno.
 | Colección | Campos principales | Notas |
 |-----------|-------------------|-------|
 | `observaciones` | `alumnoId`, `autorId`, `tipo` (pedagogica, convivencia, psicosocial, pie, general), `texto`, `confidencial`, `fecha` | Las de tipo `psicosocial` y `pie` son **sensibles**. Para **crearlas o verlas** hay que tener `observaciones.verPsicosocial` o `pie.ver`, respectivamente. Sin esos permisos solo se crean las de tipo `pedagogica`, `convivencia` y `general` |
-| `cargas` | `fuente` (miAulaNotas, miAulaAsistencia, letrapps, dia, sepa, simce), `nombreArchivo`, `usuarioId`, `estado`, `filasTotales`, `filasOk`, `errores[]` (`fila`, `campo`, `mensaje`), `iniciadaEn`, `finalizadaEn` | El archivo original **no** se conserva después de procesarlo |
+| `cargas` | `fuente` (miAulaNotas, miAulaAsistencia, letrapps, dia, nominaSige, sepa, simce), `nombreArchivo`, `usuarioId`, `estado`, `filasTotales`, `filasOk`, `errores[]` (`fila`, `campo`, `mensaje`), `iniciadaEn`, `finalizadaEn` | El archivo original **no** se conserva después de procesarlo |
 | `usuarios` | `correo`, `nombre`, `rol`, `cursoIds[]`, `activo`, `ultimoAcceso` | Lista blanca: sin documento aquí no hay acceso. `cursoIds` son los cursos asignados; se usan cuando el rol tiene `alcance: "cursosAsignados"` |
 | `roles` | `codigo`, `nombre`, `jerarquia`, `alcance` (`escuela` \| `cursosAsignados`), `permisos[]` | Editables por la Directora. `alcance` limita los datos que ve el rol (ver [sección 7.4](#74-alcance-por-curso)) |
 | `aliasNombres` | `fuente`, `cursoId`, `clave`, `alumnoId`, `creadoPor` | Lo que el usuario resolvió en la vista previa de una carga (sección 6.2). Único por `{ fuente, cursoId, clave }`. `clave` es el nombre normalizado, no el texto del archivo |
@@ -555,9 +559,96 @@ Cada instrumento usa su propia escala: porcentaje de logro, categorías, palabra
 
 ### 4.4 Formatos recibidos
 
-Muestras anonimizadas que entregó la escuela (octubre 2026). Las muestras **no se guardan en el repositorio**; aquí solo se describe su estructura.
+Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las muestras **no se guardan en el repositorio**; aquí solo se describe su estructura.
 
-> **Ninguna fuente externa trae el RUT.** Todas identifican al alumno por nombre y n° de lista dentro del curso. Por eso la carga busca a cada alumno por curso y nombre (ver [sección 6.2](#62-reglas-de-la-carga)).
+> **Solo la nómina del SIGE trae el RUN.** Mi Aula y las evaluaciones externas identifican al alumno por nombre y n° de lista dentro del curso. Por eso esas cargas buscan a cada alumno por curso y nombre (ver [sección 6.2](#62-reglas-de-la-carga)), y la nómina es la que crea a los alumnos con su RUN.
+
+#### Nómina de alumnos (SIGE)
+
+- **Origen:** la "Lista de Curso" del **SIGE** (Ministerio de Educación), **no** Mi Aula. La muestra (diciembre 2026) es de 1° básico A, con 21 alumnos, y tiene el RUN, el nombre y la edad censurados.
+- **Formato:** PDF con capa de texto, un archivo por curso (p. ej. `ListaCurso-110-1-A-1.pdf`), con el pie "SIGE - Ministerio de Educación" y "1 de 1".
+- **Encabezado:**
+  - "Establecimiento : 13557 ESCUELA BASICA REPUBLICA DE ITALIA" (RBD);
+  - "Curso : 110 Enseñanza Básica 1° básico A". 110 es el código de enseñanza, y el curso trae letra, que se resuelve como en Letrapps y el DIA (sección 3.2);
+  - "Profesor Jefe", que no se lee.
+- **Tabla, una fila por alumno:**
+
+| Columna | Ejemplo (inventado) | Uso |
+|---------|---------------------|-----|
+| N/L | 1 | identifica la fila en la vista previa (solo de apoyo) |
+| RUN | 12345678-5 | `rut`, o `ipe` si empieza en 100 millones |
+| Nombre | PÉREZ SOTO ANA MARÍA | `apellidoPaterno`, `apellidoMaterno` y `nombres` |
+| Edad 31 Marzo | 6 | **no se lee** (minimización) |
+| Fecha Incorporación | 01/03/2026 | fecha de ingreso de la matrícula |
+| Comuna | COQUIMBO | **no se lee** (minimización) |
+| Observaciones | RET. 10/07/2026 | retiro y su fecha |
+
+- **RUN:**
+  - solo el número y el DV, sin puntos y con guion: "12345678-9";
+  - los alumnos sin RUN chileno traen su **IPE** en la misma columna y con el mismo formato. Se distinguen porque el número empieza en **100 millones** ("100xxxxxx-y");
+  - se guarda en `rut` o en `ipe` según ese rango.
+  - ⏳ Confirmar que el DV del IPE también se calcula con módulo 11.
+- **Nombre:**
+  - una sola columna, en **mayúsculas, sin comas** y separado por espacios;
+  - el orden es **apellido paterno, apellido materno y nombres**;
+  - los nombres pueden ser uno, dos o tres, y los compuestos van unidos con guion;
+  - se corta así: la 1.ª palabra es el apellido paterno, la 2.ª el materno y el resto, los nombres.
+  - ⏳ Un apellido de varias palabras ("DE LA FUENTE") o un alumno con un solo apellido quedarían mal cortados. Eso **no** afecta la identificación, porque se hace por RUN, y `claveNombre` ignora el orden y trata el guion como un espacio. Solo se vería mal el nombre, y se corrige con `PATCH /api/alumnos/:id`.
+- **Fecha de incorporación:** casi todas son del 01 al 03/03, pero la muestra trae ingresos el 08/04 y el 09/07. Sirve para los alumnos que llegan a mitad de año (sección 3.1).
+- **Retiro:** "RET. dd/mm/aaaa" en Observaciones. La matrícula queda `retirada`, con su fecha. Es la única marca que trae la muestra.
+- **Año:** no viene explícito. Se toma de las fechas de incorporación o lo elige el usuario al subir el archivo, como en Letrapps.
+- ⏳ **Por confirmar:**
+  - si un nombre largo ocupa dos líneas (en la muestra todos caben en una);
+  - cómo sigue un curso de más de una página. En otros documentos de la escuela, la tabla sigue sin repetir el encabezado. El lector debe aceptar las dos formas, como el de la asistencia.
+- **Implementación:**
+  - **Listo (PGT-22, parte 1):** el lector (`cargas/parsers/nomina-sige.parser.ts`) y el generador de nóminas ficticias (`npm run nomina-ficticia -- 3 2026`). El IPE se valida solo en formato (⏳ DV).
+  - **Listo (PGT-22, parte 2):** la carga en el backend (fuente `nominaSige`, sección 6.2.1), que crea y matricula por RUN o IPE, marca los retiros y guarda `fechaIngreso` y `fechaRetiro` en la matrícula.
+  - ⏳ Falta la pestaña del frontend.
+  - Los nombres se guardan **tal como vienen, en mayúsculas**. A un alumno que ya existe no se le cambian.
+- **Casos conocidos (⏳ por resolver):**
+
+| Caso | Qué pasa | Qué hacer mientras | Arreglo propuesto |
+|------|----------|--------------------|-------------------|
+| **Un alumno con IPE recibe RUN** (p. ej. un alumno migrante que regulariza su situación) | La carga lo busca solo por el número que trae el archivo. Como no lo encuentra por el RUN nuevo, **lo crea de nuevo**: el mismo alumno queda dos veces, activo en el mismo curso. Las cargas que identifican por nombre (asistencia, DIA, Letrapps) lo ven **ambiguo**, y su historial queda partido en dos registros. | En la vista previa sale como `nuevo` aunque ya exista. **Antes de confirmar**, agregarle el RUN al alumno existente con `PATCH /api/alumnos/:id`. Así la carga lo encuentra. | Si no se encuentra por RUN, buscar en el curso a un alumno con IPE y el mismo `claveNombre`, y marcar la fila como "posible mismo alumno". Conviene hacerlo **antes de cargar datos reales**. |
+| **La matrícula no guarda su `cargaId`** | La asistencia y los resultados sí guardan la carga que los creó, pero las matrículas no. La auditoría registra quién subió la nómina y cuándo (`carga.crear`), pero **no qué alumnos cambió**. Por eso no se puede revertir automáticamente una carga equivocada (p. ej. una nómina antigua que reactiva un retiro). | Volver a subir la nómina correcta: la carga deja cada matrícula como dice el archivo. Corregir a mano lo que haga falta. | Agregar `cargaId` a `Matricula` y guardarlo al crear, matricular o actualizar. |
+| **Refactor de `rama-pablo`** | Su rama exige `firmaBytes` en toda estrategia y cambia cómo se emite la auditoría. Al juntar las ramas, `NominaSigeEstrategia` **no compila** hasta adaptarla. | Nada: el CI corre build y tests en cada PR, así que el error se ve antes de mergear. | Declarar `firmaBytes = FIRMAS_ARCHIVO.PDF` y usar `EVENTO_AUDITORIA_ACCESO` (lo adapta Pablo). |
+| **Retirados con alertas** | El motor de alertas recalcula solo a los alumnos activos. Las alertas y el semáforo que un alumno tenía antes de su retiro quedan como estaban. | No afecta los listados, el resumen del curso ni el dashboard, que solo cuentan a los activos. La ficha del retirado sigue mostrando su último semáforo. | Cerrar las alertas de un alumno al retirarlo. |
+
+#### Notas: reporte semestral de la escuela
+
+> **⏳ Por decidir después del MVP (diciembre 2026):**
+>
+> - **El problema** no es leer un archivo, sino **conseguir las notas con la frecuencia necesaria**. La escuela las ingresa periódicamente en **Mi Aula**, pero Mi Aula **no permite exportarlas**. El único documento con notas por alumno es el **reporte semestral** descrito abajo, que arma la escuela. Se encontró en un drive compartido y su fuente no está confirmada. Con una sola carga por semestre, una alerta de rendimiento llegaría tarde.
+> - **Opción propuesta:** que la escuela arme **un Excel a partir de los registros de calificaciones de Mi Aula** y lo suba manualmente con la frecuencia que se acuerde (p. ej. mensual).
+>   - **Formato:** por definir con la escuela. Una plantilla propia, con curso, N° de lista, apellidos, nombres y un promedio o notas de Lenguaje y Matemática, sería lo más simple de leer y de llenar.
+>   - **Antes de implementarlo** hay que acordar quién la llena, cada cuánto y si trae promedios o notas parciales.
+> - **Otra opción:** leer el reporte semestral tal como está. El formato ya está descrito abajo, pero solo da dos datos por año.
+>
+> Mientras no se decida, **no hay carga de notas**. Por eso no hay alertas de rendimiento por área (PGT-28), ni notas en la ficha ni promedios en el dashboard.
+
+- **Formato:** PDF "ANÁLISIS DE NOTAS POR CURSO", uno por curso y semestre, carta vertical (612 × 792 pt). Tiene capa de texto. La muestra (8° A, primer semestre 2026) trae los nombres y las notas censurados.
+- **Encabezado:**
+  - "ESCUELA BÁSICA REPÚBLICA DE ITALIA" y "FECHA REPORTE: 18-06-2026", arriba a la izquierda;
+  - el título y "8° Básico A | PRIMER SEMESTRE 2026", que dan el curso, el semestre (`2026-S1`) y el año.
+  - La fecha muestra que el reporte puede ser de **mitad de semestre**: volver a cargarlo debe actualizar el promedio, no duplicarlo.
+- **Tabla, una fila por alumno:**
+
+| Columna | Ejemplo | Uso |
+|---------|---------|-----|
+| N° | 1 | n° de lista (solo de apoyo). Faltan números, probablemente de alumnos retirados |
+| APELLIDOS | PÉREZ SOTO (inventado) | identifica al alumno, junto con los nombres. No trae RUT |
+| NOMBRES | ANA MARÍA (inventado) | ídem |
+| Una columna por asignatura | 5.4 | el **promedio del semestre** en esa asignatura (`calificaciones.tipo: "promedioPeriodo"`, sección 3.4). **No** trae las notas parciales |
+| PROMEDIO | 5.7 | **no se lee** (se puede calcular) |
+| NOTAS DEFICIENTES | 3 | **no se lee** (minimización) |
+
+- **Asignaturas:**
+  - los títulos van **rotados en 90°**, cada uno como un texto con su posición x (p. ej. `LENGUA Y LITERATURA` en x 330 y `MATEMÁTICA` en x 408);
+  - **el orden cambia entre cursos**, así que las columnas se identifican **por el título**, nunca por la posición;
+  - cada título se busca en las asignaturas del curso (`nombresNormalizados`, sección 3.3), y para el MVP se leen solo las de `area` `lenguaje` o `matematica`. El catálogo ya reconoce "Lengua y Literatura" (7° y 8°) y "Lenguaje y Comunicación" (1° a 6°) como `LEN`, y "Matemática" como `MAT`.
+- **Valores:** nota con **punto decimal** (5.4). Una asignatura sin nota queda con la **celda en blanco**, que es "sin resultado", nunca 0.
+- **Pie de la tabla:** "PROMEDIOS DE CURSO POR ASIGNATURA" y los porcentajes por tramo (1–3,9; 4–4,9; 5–5,9; 6–7). El lector se detiene ahí, y no se guardan.
+- **Alcance:** 1° a 8° básico. ⏳ PK y K: no hay muestra (usan conceptos en vez de notas). Ningún nivel pasa de una página hoy, pero ⏳ no se sabe cómo sigue un curso más grande.
 
 #### Asistencia mensual (Mi Aula)
 
@@ -761,10 +852,10 @@ Una alerta que deja de cumplirse se **cierra automáticamente** y queda en el hi
 
 ### 6.2 Reglas de la carga
 
-- **Un parser por fuente:** Mi Aula notas, Mi Aula asistencia, Letrapps, DIA y SEPA. La asistencia de Mi Aula, Letrapps y el DIA ya tienen formato conocido (sección 4.4). ⏳ Las notas y la nómina de Mi Aula, y SEPA, siguen pendientes de formato. El SIMCE se ingresa a mano.
+- **Un parser por fuente:** nómina del SIGE, notas (reporte semestral), Mi Aula asistencia, Letrapps, DIA y SEPA. La nómina del SIGE, el reporte semestral de notas, la asistencia de Mi Aula, Letrapps y el DIA ya tienen formato conocido (sección 4.4). ⏳ Cómo se cargan las notas queda por decidir después del MVP (sección 4.4), y ⏳ SEPA sigue pendiente de formato. El SIMCE se ingresa a mano.
 - **Vista previa:** antes de confirmar, el usuario puede validar el archivo y ver cuántas filas se cargarían y qué errores hay, sin guardar nada.
 - **Validación del RUT:** se normaliza (quita puntos, espacios y pasa el DV a mayúscula) y se valida el dígito verificador. Un RUT inválido es error de fila, no de todo el archivo.
-- **Alumnos:** un alumno que no existe se crea desde la carga de Mi Aula, que es la fuente oficial de matrícula y la única que se espera que traiga el RUT (⏳ formato pendiente). Las cargas de evaluaciones externas **no** crean alumnos.
+- **Alumnos:** un alumno que no existe se crea desde la carga de la **nómina del SIGE**, que es la fuente oficial de matrícula y la única que trae el RUN (formato en la sección 4.4, carga en la 6.2.1). Las cargas de Mi Aula y de evaluaciones externas **no** crean alumnos.
 - **Identificación en evaluaciones externas** (Letrapps, DIA, SEPA), que no traen RUT (sección 4.4). El alumno se busca entre **todos los matriculados en el curso** ese año, incluidos los retirados y trasladados (rindieron mientras estaban en el curso), en este orden:
   1. por RUT, si el archivo lo trae;
   2. por **nombre normalizado**: sin tildes ni signos, en mayúsculas, con espacios simples y sin importar el orden de nombres y apellidos;
@@ -772,7 +863,7 @@ Una alerta que deja de cumplirse se **cierra automáticamente** y queda en el hi
   
   Si no hay coincidencia o hay más de un candidato, la fila aparece en la **vista previa** para que el usuario elija al alumno o la descarte. Al resolver, el usuario solo puede elegir alumnos con matrícula **activa** en el curso. Lo que elige se guarda como un alias del nombre en esa fuente y ese curso (`aliasNombres`), para no volver a preguntarlo en las cargas siguientes. El nombre que trae el archivo se usa solo para identificar al alumno y no se guarda en el resultado.
 - **Valores especiales:** la marca de ausente (p. ej. "A" en SEPA, o un alumno que no aparece en el archivo) se registra como "sin resultado", nunca como 0%. En Letrapps, "No Lector" con 0 ppm **sí** es un resultado.
-- **Alcance por curso:** si quien sube el archivo tiene un rol con `alcance: "cursosAsignados"` (p. ej. `docente`), las filas de cursos que no tiene asignados se marcan como **error de fila** y no se cargan. Esto incluye la creación de alumnos desde Mi Aula.
+- **Alcance por curso:** si quien sube el archivo tiene un rol con `alcance: "cursosAsignados"` (p. ej. `docente`), las filas de cursos que no tiene asignados se marcan como **error de fila** y no se cargan. Esto incluye la creación de alumnos desde la nómina del SIGE.
 - **Idempotencia:** se usan upserts sobre las claves únicas (sección 3). Cargar dos veces el mismo archivo no duplica datos.
 - **Minimización:** solo se leen las columnas mapeadas y el resto se descarta. El archivo original se elimina después de procesarlo.
 - **Trazabilidad:** cada dato guarda el `cargaId` que lo originó.
@@ -786,9 +877,25 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 - **`estrategias/dia.estrategia.ts`** (`DiaEstrategia`) aporta lo propio del DIA: leer el archivo con `parsers/dia.parser.ts` (busca las filas por su texto, "Curso", "Fecha de descarga", "Nombre del Estudiante", y no por número fijo), armar los datos de la vista previa y guardar en `resultadosEvaluacion`.
 - **`estrategias/mi-aula-asistencia.estrategia.ts`** (`MiAulaAsistenciaEstrategia`, PGT-8): lee el PDF con `parsers/asistencia.parser.ts` (`pdfjs-dist` 3, con `isEvalSupported: false`) y guarda en `asistencias`. Ubica las columnas por el texto del encabezado de la página 1 y agrupa cada fila desde su N°, porque los nombres largos ocupan dos líneas. El **momento** de la carga es el mes del archivo (`"2026-09"`) y el **área** es `null`.
 - **`estrategias/letrapps.estrategia.ts`** (`LetrappsEstrategia`, PGT-11): lee el PDF con `parsers/letrapps.parser.ts` (comparte con la asistencia el extractor de texto `parsers/pdf.ts`) y guarda en `resultadosEvaluacion` con área `lenguaje` y `resultados: { ppm, velocidad, calidad, textoLeido }`. El usuario elige el **año** (`anio`, porque el archivo no lo trae) y la **medición** (`momento`), que se compara con la "Medición N° X" del archivo. Las categorías se guardan como en la sección 3.6; una desconocida es error de esa fila.
-- Cada estrategia decide dónde guarda (`guardarFilas`). La nómina de Mi Aula no podrá usar este flujo: identifica por RUT y crea alumnos.
-- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; Letrapps: `cargas.evaluaciones` y `.pdf`; la asistencia: `cargas.asistencia` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
+- Cada estrategia que extiende la base decide dónde guarda (`guardarFilas`).
+- **`estrategias/nomina-sige.estrategia.ts`** (`NominaSigeEstrategia`, PGT-22): **no** extiende la base, porque identifica por RUN o IPE y crea alumnos (ver abajo).
+- **Cada estrategia declara su `permiso` y su `extension`** (el DIA: `cargas.evaluaciones` y `.xlsx`; Letrapps: `cargas.evaluaciones` y `.pdf`; la asistencia: `cargas.asistencia` y `.pdf`; la nómina: `alumnos.gestionar` y `.pdf`). Los endpoints de `/api/cargas` solo exigen sesión (`@SoloAutenticado`), y `CargasService` revisa el permiso y la extensión de la fuente. El historial y el detalle muestran solo las cargas de las fuentes y los cursos que el usuario puede ver.
 - **Alias de nombres** (sección 6.2): `ProcesadorCargaBase` busca primero el alias de la fuente y el curso y, si no hay, por nombre. Un alias solo vale mientras el alumno siga matriculado en el curso ese año. Al confirmar, cada fila resuelta con un alumno guarda su alias; las descartadas (`null`) no.
+
+**Nómina del SIGE (PGT-22).** `AlumnosService.planificarNomina` decide qué hacer con cada fila, sin guardar nada (vista previa y confirmación), y `aplicarNomina` lo guarda con `save()`. El **año** es `anio` o, si no viene, el de las fechas de incorporación. El curso y el alcance se revisan como en las demás cargas.
+
+| Situación del alumno (por RUT o IPE) | `accion` |
+|--------------------------------------|----------|
+| No existe | `crear`, con la matrícula `activa`, o `retirada` si trae "RET." |
+| Matriculado en este curso ese año, con las mismas fechas y estado | `sinCambios` |
+| Matriculado en este curso ese año, con fechas o estado distintos | `actualizar` (pasa a `retirada` si ahora trae "RET.", o vuelve a `activa` si ya no) |
+| Sin matrícula en este curso ese año | `matricular` |
+| Con matrícula **activa en otro curso** ese año y la fila no es un retiro | `error`: se resuelve cargando primero la nómina de ese curso. La carga nunca toca otro curso |
+| El mismo RUN o IPE en dos filas del archivo | la segunda es `error` |
+
+- Un alumno que ya existe **conserva sus datos**. Si el nombre del SIGE es distinto, la fila trae `nombreDistinto: true` y se corrige con `PATCH /api/alumnos/:id`.
+- No hay filas dudosas: `resoluciones` se ignora. `filasOk` no cuenta las filas `sinCambios`, así que una nómina repetida queda con `filasOk: 0` (y como `fallida` si además tiene alguna fila con error).
+- La matrícula **no** guarda el `cargaId` (excepción a la trazabilidad de la sección 6.2). La carga queda auditada como `carga.crear`, sin un registro por alumno.
 
 **Desviaciones del flujo de la sección 6.1, aceptadas para la presentación:**
 
@@ -799,7 +906,7 @@ Código en `backend/src/cargas/`, con una **estrategia por fuente**:
 
 | Endpoint | Recibe | Responde |
 |----------|--------|----------|
-| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (`dia` \| `letrapps` \| `miAulaAsistencia`), `momento` (obligatorio en el DIA: `diagnostico` \| `monitoreo` \| `cierre`; y en Letrapps: `medicion1` \| `medicion2` \| `medicion3`; la asistencia lo toma del archivo), `anio` (solo Letrapps, obligatorio; las otras fuentes lo ignoran) | 200 con la vista previa (abajo). **No guarda nada** |
+| `POST /api/cargas/vista-previa` | `archivo` (con la extensión de la fuente, máx. 5 MB), `fuente` (`dia` \| `letrapps` \| `miAulaAsistencia` \| `nominaSige`), `momento` (obligatorio en el DIA: `diagnostico` \| `monitoreo` \| `cierre`; y en Letrapps: `medicion1` \| `medicion2` \| `medicion3`; la asistencia lo toma del archivo y la nómina no lo usa), `anio` (Letrapps, obligatorio; nómina, opcional; las otras fuentes lo ignoran) | 200 con la vista previa (abajo). **No guarda nada** |
 | `POST /api/cargas` | lo mismo + `resoluciones` (opcional, JSON como texto) | 201 con la carga: `{ id, fuente, nombreArchivo, cursoId, anio, momento, area, estado, filasTotales, filasOk, errores: [{ fila, campo, mensaje }], iniciadaEn, finalizadaEn }` |
 | `GET /api/cargas` | — | Las últimas 50 cargas de las fuentes y cursos del usuario, como arriba pero sin `errores` |
 | `GET /api/cargas/:id` | — | Una carga con sus `errores` |
@@ -825,8 +932,10 @@ Vista previa:
 
 - **Asistencia de Mi Aula:** `area: null`, `momento: "2026-09"` (el mes del archivo), `ejes: []` y, en cada fila, `resultados: { "periodo": "2026-09", "diasPresente": 15, "diasTrabajados": 17, "porcentaje": 88.2 }`. Una fila con 0 y 0 viene como `sinResultado`. La carga queda con el mismo `momento` y `area: null`.
 - **Letrapps:** `area: "lenguaje"`, `momento: "medicion1"`, `ejes: []` y, en cada fila, `resultados: { "ppm": 66, "velocidad": "lenta", "calidad": "palabraAPalabra", "textoLeido": "Cómo plantar un árbol" }`. "No Lector" con 0 ppm es un resultado; una fila sin PPM viene como `sinResultado`.
+- **Nómina del SIGE:** `area: null`, `momento: "nomina"`, `ejes: []`, `candidatos: []` y, en cada fila, `resultados: { "accion": "crear", "rut": "12345678-5", "ipe": null, "apellidoPaterno": "PÉREZ", "apellidoMaterno": "SOTO", "nombres": "ANA MARÍA", "fechaIngreso": "2026-03-01", "fechaRetiro": null, "nombreDistinto": false }`. El `estado` es `nuevo` (se va a crear), `encontrado` (ya existe) o `error`.
 - **`resultados`** es lo que se va a guardar, y su forma depende de la fuente (sección 3.6). `porcentajesPorEje` y `porcentajeLogro` son los mismos datos para el DIA y quedan **obsoletos**: el frontend debe pasar a leer `resultados`. En otras fuentes vendrán en `null`.
 - **`estado` de cada fila:**
+  - `nuevo`: solo la nómina; el alumno se va a crear;
   - `encontrado`: un solo alumno coincide, o se identificó por un alias (`porAlias: true`);
   - `ambiguo`: varios coinciden, y están en `candidatos`;
   - `noEncontrado`: nadie coincide. El frontend ofrece los alumnos del curso con `GET /api/cursos/:id/alumnos`;
@@ -835,7 +944,7 @@ Vista previa:
 - **`resoluciones`:** `{ "<fila>": "<alumnoId>" | null }`, solo para las filas dudosas. `null` descarta la fila. El alumno elegido tiene que estar matriculado en el curso. Una fila `ambiguo` o `noEncontrado` sin resolver queda como error de la carga.
 - **`estado` de la carga:** `completada` (sin errores), `completadaConErrores` o `fallida` (no se guardó ninguna fila).
 - **Errores de la petición:**
-  - 400: falta el archivo, no tiene la extensión de la fuente, `fuente` o `momento` no son válidos, en Letrapps falta `anio` o la medición del archivo no es la elegida, el archivo no tiene el formato de la fuente, el curso no existe ese año o las `resoluciones` están mal formadas;
+  - 400: falta el archivo, no tiene la extensión de la fuente, `fuente` o `momento` no son válidos, en Letrapps falta `anio` o la medición del archivo no es la elegida, en la nómina no se puede deducir el año o no es el de `anio`, el archivo no tiene el formato de la fuente, el curso no existe ese año o las `resoluciones` están mal formadas;
   - 403: falta el permiso de la fuente, o la carga o el curso están fuera del alcance;
   - 413: el archivo supera 5 MB.
 - **Auditoría:** cada carga confirmada registra `carga.crear`.
@@ -1052,7 +1161,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 |------|-------|-----------|--------|
 | `/ingresar` | Inicio de sesión | Botón de Google; mensaje claro si el correo no está autorizado | ✅ |
 | `/` | **Vista general**, con dos pestañas en la barra superior | **Listado de alumnos** (por defecto): selector de curso (`?curso=<id>`) y tabla de alumnos del curso, cada uno con enlace a su ficha. Es la vista de curso: no tiene ruta propia. ⏳ Falta sumar semáforo, % de asistencia, promedios y último resultado externo | ✅ Listado con datos de la API |
-| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ⏳ Diseño con datos de ejemplo (`frontend/src/datos/ejemplo.ts`, con la etiqueta "Datos de ejemplo"); falta `GET /api/dashboard` |
+| | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ⏳ Diseño con datos de ejemplo (`frontend/src/datos/ejemplo.ts`, con la etiqueta "Datos de ejemplo"); la API ya entrega la asistencia y el semáforo (`GET /api/dashboard`, sección 9.3), falta conectarla. Las tarjetas de notas quedan "pendiente de Mi Aula" |
 | `/alumnos/:id` | **Ficha del alumno** | Resumen y semáforo; asistencia en el tiempo; notas por asignatura (Lenguaje y Matemática destacadas); línea de tiempo de evaluaciones externas; alertas activas e historial; observaciones (según permisos) | ✅ Datos, matrícula y evaluaciones externas (DIA con % por eje). ⏳ Semáforo, alertas y asistencia (la API ya los entrega), notas y observaciones |
 | `/cargas` | Cargas | Una pestaña por fuente y una tarjeta por curso: subir archivo, vista previa, resolver filas dudosas, guardar e informe de errores por fila. Las tarjetas muestran lo ya cargado (`GET /api/cargas`). Exige `cargas.evaluaciones` | ✅ DIA (Lectura y Matemática). ⏳ Letrapps, SEPA y Mi Aula aparecen como "Pronto" |
 | `/simce` | SIMCE | Resultados de la escuela por año, nivel y asignatura | ⏳ |
@@ -1129,6 +1238,32 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - **Errores:** 400 si el id no es válido; 403 fuera del alcance (se revisa antes de buscar el curso); 404 si no existe.
 - Sin auditoría, igual que el listado.
 
+### 9.3 Implementación del dashboard
+
+`GET /api/dashboard?anio=2026`, en `backend/src/alertas/`.
+
+```json
+{
+  "anio": 2026,
+  "totalAlumnos": 200,
+  "asistenciaPromedio": 88.6,
+  "conteo": { "verde": 10, "amarillo": 1, "naranjo": 4, "rojo": 4, "sinDatos": 181 },
+  "porCurso": [{
+    "id": "…", "nombre": "3° Básico", "totalAlumnos": 20, "asistenciaPromedio": 88.6,
+    "conteo": { "verde": 10, "amarillo": 1, "naranjo": 4, "rojo": 4, "sinDatos": 1 }
+  }]
+}
+```
+
+- **Permiso:** `alumnos.ver`. `conteo` y `porCurso[].conteo` solo vienen con `alertas.ver`.
+- **Año:** sin `anio`, usa el año actual.
+- **Alcance:** un usuario con `cursosAsignados` recibe solo sus cursos, y los totales son los de esos cursos.
+- **Alumnos:** los de matrícula activa; el estado de un retirado no cuenta.
+- **`asistenciaPromedio`:** promedio del % de los alumnos con datos (el del semestre en curso de cada uno), con un decimal; `null` si ninguno tiene.
+- **Errores:** 400 si `anio` no es un número.
+- ⏳ **Promedios de notas** (general, Lenguaje y Matemática): no vienen todavía; llegan con las notas de Mi Aula (PGT-28). Tampoco hay conteo por categoría de asistencia ni por área con alertas.
+- Sin auditoría: son agregados, sin datos personales.
+
 ## 10. Preguntas abiertas y próximos pasos
 
 ### 10.1 Preguntas abiertas
@@ -1136,7 +1271,9 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 **Datos y formatos**
 
 - [x] Asistencia de **Mi Aula** → informe **mensual** en PDF por curso, sin RUT (sección 4.4). ⏳ Falta la leyenda de las marcas (atrasos, justificadas), una muestra de PK y K, y saber cómo cuenta los días de un alumno que entra a mitad de mes.
-- [ ] Formatos de exportación de **Mi Aula** para notas y, si existe, nómina de alumnos: ¿trae RUT? ¿Notas parciales o solo promedios? ¿Cómo vienen PK y K?
+- [x] **Nómina de alumnos** → "Lista de Curso" del **SIGE** en PDF, con RUN (o IPE), nombre, fecha de incorporación y retiros (sección 4.4). ⏳ Falta saber cómo sigue un curso de más de una página.
+- [x] **Notas** → Mi Aula **no exporta** las notas. El único documento es el reporte semestral "Análisis de notas por curso" que arma la escuela, con un promedio por asignatura (sección 4.4).
+- [ ] **Notas, después del MVP:** ¿la escuela puede armar un Excel desde los registros de calificaciones de Mi Aula y subirlo, por ejemplo, cada mes? ¿Con qué formato, quién lo llena y si trae promedios o notas parciales? ⏳ También falta saber cómo se evalúa en PK y K.
 - [x] Formatos de **Letrapps** y **DIA**: recibidos y descritos en la sección 4.4.
 - [ ] ¿**Letrapps** permite exportar a `.xlsx`? Si no, se lee el PDF (así funciona desde PGT-11).
 - [ ] ¿Cómo aparece en el informe de **Letrapps** un alumno ausente?
@@ -1182,6 +1319,6 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 | **0. Diseño** | Este documento; revisión con el equipo, el profesor y la escuela | — |
 | **1. Base** | Docker Compose, configuración, MongoDB, BullMQ, login con Google y lista blanca, roles y permisos con alcance por curso, auditoría, cursos, asignaturas y alumnos con datos ficticios, estructura del frontend | Dominio institucional, repo Datademy |
 | **2. Mi Aula + alertas** | Cargas de notas y asistencia, motor de alertas (asistencia, rendimiento por área, tendencia), dashboard, vista de curso, ficha del alumno | Formatos de Mi Aula |
-| **3. Evaluaciones externas** | Parsers de Letrapps, DIA y SEPA, identificación por nombre con resolución en la vista previa, normalización, alertas externas, cruzadas y de discrepancia | Nómina de Mi Aula, criterios de normalización, formato de carga de SEPA |
+| **3. Evaluaciones externas** | Parsers de Letrapps, DIA y SEPA, identificación por nombre con resolución en la vista previa, normalización, alertas externas, cruzadas y de discrepancia | Carga de la nómina del SIGE, criterios de normalización, formato de carga de SEPA |
 | **4. Cierre** | Observaciones, módulo SIMCE, exportación de ficha (derechos de los titulares), endurecimiento de seguridad, despliegue en el hosting elegido, capacitación | Definición SIMCE, decisión de hosting |
 | **Futuro** | Registro de asistencia en la plataforma, notificaciones a apoderados, justificación de inasistencias, multi-escuela | Nuevos requerimientos |

@@ -2,7 +2,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { clienteConsultas } from './api/consultas'
+import { clienteConsultas } from './api/clienteConsultas.ts'
 import './index.css'
 import App from './App.tsx'
 

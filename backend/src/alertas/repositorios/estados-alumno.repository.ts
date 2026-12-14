@@ -15,4 +15,8 @@ export abstract class EstadosAlumnoRepository {
     cursoId: Types.ObjectId,
     anio: number,
   ): Promise<EstadoAlumnoDocument[]>;
+  abstract listarPorCursos(
+    cursoIds: Types.ObjectId[],
+    anio: number,
+  ): Promise<EstadoAlumnoDocument[]>;
 }

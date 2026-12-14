@@ -39,4 +39,11 @@ export class MongooseEstadosAlumnoRepository extends EstadosAlumnoRepository {
   ): Promise<EstadoAlumnoDocument[]> {
     return this.estadoModel.find({ cursoId, anio }).exec();
   }
+
+  listarPorCursos(
+    cursoIds: Types.ObjectId[],
+    anio: number,
+  ): Promise<EstadoAlumnoDocument[]> {
+    return this.estadoModel.find({ cursoId: { $in: cursoIds }, anio }).exec();
+  }
 }

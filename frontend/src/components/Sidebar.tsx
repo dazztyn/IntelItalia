@@ -14,7 +14,7 @@ interface OpcionMenu {
 
 const OPCIONES: OpcionMenu[] = [
   { texto: 'Vista general', ruta: '/' },
-  { texto: 'Carga de cursos', ruta: null, permisos: ['cargas.notas'] },
+  { texto: 'Cursos y alumnos', ruta: '/cursos', permisos: ['alumnos.gestionar'] },
   { texto: 'Carga de evaluaciones y asistencia', ruta: '/cargas', permisos: ['cargas.evaluaciones'] },
   { texto: 'Vista de alertas', ruta: null, permisos: ['alertas.ver'] },
   { texto: 'Administrar usuarios', ruta: null, permisos: ['usuarios.gestionar'] },
@@ -79,8 +79,6 @@ export function Sidebar({ abierto, alCerrar, alAlternar }: Props) {
         </nav>
       </aside>
 
-      {/* Pestaña del borde: deja claro que el menú existe. Viaja con la sidebar (mismo ancho
-          y misma duración) y su flecha gira para indicar que vuelve a cerrarlo. */}
       <button
         type="button"
         onClick={alAlternar}

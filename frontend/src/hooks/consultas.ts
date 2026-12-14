@@ -1,16 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { obtenerFicha } from '../api/alumnos'
 import { listarCargas } from '../api/cargas'
-import { listarAlumnosDeCurso, listarCursos } from '../api/cursos'
+import { listarAlumnosDeCurso, listarCursos, obtenerResumenCurso } from '../api/cursos'
+import { obtenerDashboard } from '../api/dashboard'
 
-/** Cursos del año; sin año, el backend usa el actual. Un docente solo recibe los suyos. */
 export function useCursos(anio?: number) {
   return useQuery({
     queryKey: ['cursos', 'anio', anio ?? 'actual'],
     queryFn: () => listarCursos(anio),
   })
 }
-
+export function useDashboard(anio?: number) {
+  return useQuery({
+    queryKey: ['dashboard', anio ?? 'actual'],
+    queryFn: () => obtenerDashboard(anio),
+  })
+}
 export function useCargas() {
   return useQuery({ queryKey: ['cargas'], queryFn: listarCargas })
 }
@@ -29,5 +34,12 @@ export function useFicha(alumnoId: string) {
     queryKey: ['alumnos', alumnoId],
     queryFn: () => obtenerFicha(alumnoId),
     staleTime: Infinity,
+  })
+}
+export function useResumenCurso(cursoId: string | null) {
+  return useQuery({
+    queryKey: ['cursos', cursoId, 'resumen'],
+    queryFn: () => obtenerResumenCurso(cursoId as string),
+    enabled: cursoId !== null,
   })
 }
