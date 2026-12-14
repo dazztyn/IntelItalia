@@ -118,7 +118,7 @@ describe('Entidades base (e2e)', () => {
 
     it('no permite dos cursos iguales el mismo año', async () => {
       await expect(cursos.crear({ anio: ANIO, nivel: '3' })).rejects.toThrow(
-        'duplicate key',
+        ErrorRegistroDuplicado,
       );
     });
   });

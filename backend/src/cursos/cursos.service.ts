@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AsignaturasService } from '../asignaturas/asignaturas.service';
 import { CATALOGO_ASIGNATURAS } from '../asignaturas/catalogo';
+import { ErrorRegistroDuplicado } from '../comun/errores-persistencia';
 import { CursoDocument } from './curso.schema';
 import { DatosCurso } from './interfaces/datos-curso.interface';
 import { ResultadoResolverCurso } from './interfaces/resultado-resolver-curso.interface';
@@ -43,7 +44,7 @@ export class CursosService {
     try {
       return await this.crear({ ...datos, letra });
     } catch (error) {
-      if ((error as { code?: number }).code === 11000) {
+      if (error instanceof ErrorRegistroDuplicado) {
         throw new ConflictException(`Ya existe ${nombre}`);
       }
       throw error;

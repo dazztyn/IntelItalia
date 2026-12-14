@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { NuevoRegistroAuditoria } from '../../comun/auditoria';
+import type { NuevoRegistroAuditoria } from '../../comun/auditoria';
 import {
   RegistroAuditoria,
   RegistroAuditoriaDocument,
 } from '../schemas/registro-auditoria.schema';
-import { AuditoriaRepository } from '../auditoria.repository';
+import { AuditoriaRepository } from './auditoria.repository';
 
 @Injectable()
 export class MongooseAuditoriaRepository extends AuditoriaRepository {

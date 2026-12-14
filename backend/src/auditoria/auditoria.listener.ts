@@ -4,7 +4,7 @@ import {
   EVENTO_AUDITORIA_ACCESO,
   type NuevoRegistroAuditoria,
 } from '../comun/auditoria';
-import { AuditoriaRepository } from './auditoria.repository';
+import { AuditoriaRepository } from './repositorios/auditoria.repository';
 
 @Injectable()
 export class AuditoriaListener implements OnModuleDestroy {

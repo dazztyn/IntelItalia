@@ -1,17 +1,25 @@
 import { normalizarTexto } from '../../comun/texto';
-import { TextoPdf } from '../interfaces/archivo-asistencia.interface';
-import {
+import type {
   ArchivoLetrapps,
   FilaLetrapps,
 } from '../interfaces/archivo-letrapps.interface';
+import type { TextoPdf } from '../interfaces/texto-pdf.interface';
 import { FormatoInvalidoError, leerCurso } from './comun';
 import { extraerTextos } from './pdf';
+import {
+  agruparPorPagina,
+  extraerFranjasY,
+  mismaLinea,
+  ordenarPorPosicion,
+  type PaginaPdf,
+  TOLERANCIA_LINEA,
+} from './pdf-layout';
 
 // Lector del informe por curso de Letrapps (PDF, un archivo por curso y medición).
 // Formato en docs/ARQUITECTURA.md, sección 4.4. No trae RUT ni año.
 
-/** Distancia (en puntos) para considerar dos textos en la misma línea. */
-const TOLERANCIA = 3;
+/** Margen hacia abajo del `#` para cubrir nombres en dos líneas sin tocar el pie. */
+const MARGEN_NOMBRE_INFERIOR = 12;
 
 /** Texto del informe (normalizado) → valor guardado. */
 const VELOCIDADES: Record<string, string> = {
@@ -50,7 +58,9 @@ export function interpretarLetrapps(textos: TextoPdf[]): ArchivoLetrapps {
   const lectura = textos.find((t) => t.texto.startsWith('Lectura:'));
   const textoLeido = lectura?.texto.slice('Lectura:'.length).trim() || null;
 
-  const filas = leerFilas(textos, leerColumnas(textos));
+  const paginas = agruparPorPagina(textos);
+  const pagina1 = paginas.find((p) => p.pagina === 1)?.textos ?? [];
+  const filas = leerFilas(paginas, leerColumnas(pagina1));
   if (filas.length === 0) {
     throw new FormatoInvalidoError('El archivo no trae alumnos');
   }
@@ -66,14 +76,11 @@ interface Columnas {
 }
 
 /** Posición de las columnas, según el encabezado de la página 1. */
-function leerColumnas(textos: TextoPdf[]): Columnas {
-  const pagina1 = textos.filter((t) => t.pagina === 1);
+function leerColumnas(pagina1: readonly TextoPdf[]): Columnas {
   const nombre = pagina1.find(
     (t) => normalizarTexto(t.texto) === 'NOMBRE DEL ESTUDIANTE',
   );
-  const linea = nombre
-    ? pagina1.filter((t) => Math.abs(t.y - nombre.y) <= TOLERANCIA)
-    : [];
+  const linea = nombre ? mismaLinea(pagina1, nombre.y) : [];
   const [ppm, velocidad, calidad] = ['PPM', 'VELOCIDAD', 'CALIDAD'].map(
     (etiqueta) => linea.find((t) => normalizarTexto(t.texto) === etiqueta),
   );
@@ -86,32 +93,38 @@ function leerColumnas(textos: TextoPdf[]): Columnas {
 }
 
 /** Cada fila empieza en su `#`, a la izquierda del nombre. */
-function leerFilas(textos: TextoPdf[], columnas: Columnas): FilaLetrapps[] {
+function leerFilas(
+  paginas: readonly PaginaPdf[],
+  columnas: Columnas,
+): FilaLetrapps[] {
   const filas: FilaLetrapps[] = [];
-  const paginas = [...new Set(textos.map((t) => t.pagina))].sort(
-    (a, b) => a - b,
-  );
 
-  for (const pagina of paginas) {
-    let dePagina = textos.filter((t) => t.pagina === pagina);
+  for (const { pagina, textos: dePagina } of paginas) {
     // Desde los gráficos hacia abajo no hay filas.
     const graficos = dePagina.find(
       (t) => normalizarTexto(t.texto) === 'CATEGORIA DE VELOCIDAD LECTORA',
     );
-    if (graficos) dePagina = dePagina.filter((t) => t.y > graficos.y);
+    const visibles = graficos
+      ? dePagina.filter((t) => t.y > graficos.y)
+      : dePagina;
+    const ordenados = ordenarPorPosicion(visibles);
 
     // La página 2 no repite el encabezado de columnas: usa las de la 1.
-    const anclas = dePagina
-      .filter(
-        (t) =>
-          /^\d+$/.test(t.texto) &&
-          t.x < columnas.nombre - 2 &&
-          (pagina !== 1 || t.y < columnas.yEncabezado - TOLERANCIA),
-      )
-      .sort((a, b) => b.y - a.y);
+    const anclas = ordenados.filter(
+      (t) =>
+        /^\d+$/.test(t.texto) &&
+        t.x < columnas.nombre - 2 &&
+        (pagina !== 1 || t.y < columnas.yEncabezado - TOLERANCIA_LINEA),
+    );
+    const franjas = anclas.map((ancla) => ({
+      yMax: ancla.y + TOLERANCIA_LINEA,
+      yMin: ancla.y - MARGEN_NOMBRE_INFERIOR,
+      yMinExclusivo: true,
+    }));
+    const textosPorFila = extraerFranjasY(ordenados, franjas);
 
-    for (const ancla of anclas) {
-      const fila = armarFila(ancla, dePagina, columnas);
+    for (const [i, ancla] of anclas.entries()) {
+      const fila = armarFila(ancla, textosPorFila[i], columnas);
       if (fila) filas.push(fila);
     }
   }
@@ -120,25 +133,16 @@ function leerFilas(textos: TextoPdf[], columnas: Columnas): FilaLetrapps[] {
 
 function armarFila(
   ancla: TextoPdf,
-  dePagina: TextoPdf[],
+  textosOrdenados: readonly TextoPdf[],
   columnas: Columnas,
 ): FilaLetrapps | null {
-  // El margen hacia abajo cubre un nombre en dos líneas sin alcanzar el encabezado
-  // del informe, que en la página 2 se repite 17 puntos más abajo.
-  const nombre = dePagina
-    .filter(
-      (t) =>
-        t.x >= columnas.nombre - 2 &&
-        t.x <= columnas.ppm - 15 &&
-        t.y > ancla.y - 12 &&
-        t.y <= ancla.y + TOLERANCIA,
-    )
-    .sort((a, b) => b.y - a.y || a.x - b.x)
+  // `textosOrdenados` ya viene acotado a `(ancla.y - 12, ancla.y + TOLERANCIA_LINEA]`,
+  // cubriendo nombres en dos líneas sin alcanzar el encabezado repetido en página 2.
+  const nombre = textosOrdenados
+    .filter((t) => t.x >= columnas.nombre - 2 && t.x <= columnas.ppm - 15)
     .map((t) => t.texto)
     .join(' ');
-  const linea = dePagina
-    .filter((t) => Math.abs(t.y - ancla.y) <= TOLERANCIA)
-    .sort((a, b) => a.x - b.x);
+  const linea = mismaLinea(textosOrdenados, ancla.y);
   const ppm = linea.find((t) => /ppm$/i.test(t.texto));
 
   const fila: FilaLetrapps = {

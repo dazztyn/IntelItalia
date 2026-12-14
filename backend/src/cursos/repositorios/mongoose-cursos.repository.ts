@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { traducirErrorMongoose } from '../../comun/mongoose-errores';
 import { Curso, CursoDocument } from '../curso.schema';
 import { DatosCurso } from '../interfaces/datos-curso.interface';
 import { NIVELES, Nivel } from '../niveles';
@@ -15,7 +16,7 @@ export class MongooseCursosRepository extends CursosRepository {
   }
 
   crear(datos: DatosCurso & { letra?: string | null }): Promise<CursoDocument> {
-    return this.cursoModel.create(datos);
+    return traducirErrorMongoose(() => this.cursoModel.create(datos));
   }
 
   async listarPorAnio(

@@ -13,6 +13,7 @@ import {
   type NuevoRegistroAuditoria,
 } from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
+import { ErrorRegistroDuplicado } from '../comun/errores-persistencia';
 import { VariablesEntorno } from '../configuracion/validacion';
 import {
   DatosActualizarUsuario,
@@ -23,9 +24,6 @@ import { RolesRepository } from './repositorios/roles.repository';
 import { UsuariosRepository } from './repositorios/usuarios.repository';
 import { RolDocument } from './schemas/rol.schema';
 import { UsuarioDocument } from './schemas/usuario.schema';
-
-export type { UsuarioAutorizado } from '../comun/autorizacion';
-export type DatosUsuario = DatosCrearUsuario;
 
 @Injectable()
 export class UsuariosService implements OnModuleInit {
@@ -51,12 +49,12 @@ export class UsuariosService implements OnModuleInit {
     return this.rolesRepo.asegurarRolesIniciales(ROLES_INICIALES);
   }
 
-  crear(datos: DatosUsuario): Promise<UsuarioDocument> {
+  crear(datos: DatosCrearUsuario): Promise<UsuarioDocument> {
     return this.usuariosRepo.crear(datos);
   }
 
   async registrarEnListaBlanca(
-    datos: DatosUsuario,
+    datos: DatosCrearUsuario,
     usuarioActualId?: Types.ObjectId,
     ip = 'desconocida',
   ): Promise<UsuarioDocument> {
@@ -72,7 +70,18 @@ export class UsuariosService implements OnModuleInit {
       );
     }
 
-    const creado = await this.usuariosRepo.crear(datos);
+    let creado: UsuarioDocument;
+    try {
+      creado = await this.usuariosRepo.crear(datos);
+    } catch (error) {
+      if (error instanceof ErrorRegistroDuplicado) {
+        throw new ConflictException(
+          'Ya existe un usuario registrado con ese correo',
+        );
+      }
+      throw error;
+    }
+
     this.auditar({
       usuarioId: usuarioActualId ?? null,
       accion: 'usuario.crear',

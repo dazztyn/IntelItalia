@@ -2,6 +2,7 @@ import { INestApplicationContext } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Connection, Model, Types } from 'mongoose';
+import { ErrorRegistroDuplicado } from './../src/comun/errores-persistencia';
 import { NucleoModule } from './../src/nucleo.module';
 import { PERMISOS } from './../src/usuarios/permisos';
 import { Rol } from './../src/usuarios/schemas/rol.schema';
@@ -161,7 +162,7 @@ describe('Usuarios y roles (e2e)', () => {
           nombre: 'Otro',
           rol: 'docente',
         }),
-      ).rejects.toThrow('duplicate key');
+      ).rejects.toThrow(ErrorRegistroDuplicado);
     });
 
     it('no permite que un usuario se cambie su propio rol', async () => {
