@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,14 +14,13 @@ import {
 import type { UsuarioAutorizado } from '../comun/autorizacion';
 import { cursosPermitidos, tieneAccesoACurso } from '../usuarios/alcance';
 import { CargaDto, ConfirmarCargaDto } from './dto/carga.dto';
-import { DiaEstrategia } from './estrategias/dia.estrategia';
-import { EstrategiaCarga } from './estrategias/estrategia-carga.interface';
-import { LetrappsEstrategia } from './estrategias/letrapps.estrategia';
-import { MiAulaAsistenciaEstrategia } from './estrategias/mi-aula-asistencia.estrategia';
-import { NominaSigeEstrategia } from './estrategias/nomina-sige.estrategia';
+import { EstrategiaCarga } from './interfaces/estrategia-carga.interface';
+import { ESTRATEGIAS_CARGA } from './estrategias/estrategias-carga.token';
+import { type CargaConfirmada, EVENTO_CARGA_CONFIRMADA } from './eventos-carga';
+import { tieneFirma } from './firmas-archivo';
 import { ArchivoSubido } from './interfaces/archivo-subido.interface';
-import type { CargaConfirmada } from './interfaces/carga-confirmada.interface';
 import { VistaPrevia } from './interfaces/vista-previa.interface';
+import { FormatoInvalidoError } from './parsers/comun';
 import { CargasRepository } from './repositorios/cargas.repository';
 import { CargaDocument, FuenteCarga } from './schemas/carga.schema';
 
@@ -30,18 +30,10 @@ export class CargasService {
 
   constructor(
     private readonly cargasRepo: CargasRepository,
-    private readonly diaEstrategia: DiaEstrategia,
-    private readonly miAulaAsistenciaEstrategia: MiAulaAsistenciaEstrategia,
-    private readonly letrappsEstrategia: LetrappsEstrategia,
-    private readonly nominaSigeEstrategia: NominaSigeEstrategia,
+    @Inject(ESTRATEGIAS_CARGA) estrategias: EstrategiaCarga[],
     private readonly eventos: EventEmitter2,
   ) {
-    for (const estrategia of [
-      this.diaEstrategia,
-      this.miAulaAsistenciaEstrategia,
-      this.letrappsEstrategia,
-      this.nominaSigeEstrategia,
-    ]) {
+    for (const estrategia of estrategias) {
       this.estrategias.set(estrategia.fuente, estrategia);
     }
   }
@@ -51,10 +43,9 @@ export class CargasService {
     dto: CargaDto,
     usuario: UsuarioAutorizado,
   ): Promise<VistaPrevia> {
-    return this.estrategiaPara(dto, archivo, usuario).previsualizar(
-      archivo,
-      dto,
-      usuario,
+    const estrategia = this.estrategiaPara(dto, archivo, usuario);
+    return this.ejecutarEstrategia(() =>
+      estrategia.previsualizar(archivo, dto, usuario),
     );
   }
 
@@ -69,12 +60,14 @@ export class CargasService {
     const iniciadaEn = new Date();
     const cargaId = new Types.ObjectId();
 
-    const resultado = await estrategia.procesarConfirmacion(
-      archivo,
-      dto,
-      resoluciones,
-      usuario,
-      cargaId,
+    const resultado = await this.ejecutarEstrategia(() =>
+      estrategia.procesarConfirmacion(
+        archivo,
+        dto,
+        resoluciones,
+        usuario,
+        cargaId,
+      ),
     );
 
     const carga = await this.cargasRepo.crear({
@@ -107,7 +100,7 @@ export class CargasService {
       };
       // shortcut: recálculo dentro de la petición; pasar a un job de BullMQ
       // (sección 5.4) cuando las cargas sean asíncronas.
-      await this.eventos.emitAsync('carga.confirmada', confirmada);
+      await this.eventos.emitAsync(EVENTO_CARGA_CONFIRMADA, confirmada);
     }
 
     const registro: NuevoRegistroAuditoria = {
@@ -142,6 +135,17 @@ export class CargasService {
       throw new ForbiddenException();
     }
     return detalleCarga(carga);
+  }
+
+  private async ejecutarEstrategia<T>(operacion: () => Promise<T>): Promise<T> {
+    try {
+      return await operacion();
+    } catch (error) {
+      if (error instanceof FormatoInvalidoError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   /**

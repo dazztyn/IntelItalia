@@ -18,10 +18,12 @@ export class MongooseAsistenciasRepository extends AsistenciasRepository {
     alumnoIds: Types.ObjectId[],
     anio: number,
   ): Promise<RegistroAsistenciaMensual[]> {
+    if (alumnoIds.length === 0) return Promise.resolve([]);
+
     return this.asistenciaModel
       .find({
         alumnoId: { $in: alumnoIds },
-        periodo: new RegExp(`^${anio}-`),
+        periodo: { $gte: `${anio}-01`, $lte: `${anio}-12` },
       })
       .lean()
       .exec();
@@ -36,5 +38,23 @@ export class MongooseAsistenciasRepository extends AsistenciasRepository {
         { upsert: true, runValidators: true },
       )
       .exec();
+  }
+
+  async guardarMensualesLote(
+    datos: RegistroAsistenciaMensual[],
+  ): Promise<void> {
+    if (datos.length === 0) return;
+
+    const operaciones = datos.map(
+      ({ alumnoId, cursoId, periodo, ...resto }) => ({
+        updateOne: {
+          filter: { alumnoId, cursoId, periodo },
+          update: { $set: resto },
+          upsert: true,
+        },
+      }),
+    );
+
+    await this.asistenciaModel.bulkWrite(operaciones);
   }
 }

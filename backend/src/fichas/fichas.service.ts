@@ -43,47 +43,45 @@ export class FichasService {
       throw new ForbiddenException('El alumno no está en sus cursos');
     }
 
-    // 1. Extraemos los IDs de los cursos sin duplicados
+    const matriculasOrdenadas = [...alumno.matriculas].sort(
+      (a, b) => b.anio - a.anio,
+    );
     const idsCursosUnicos = [
-      ...new Set(alumno.matriculas.map((m) => String(m.cursoId))),
+      ...new Set(matriculasOrdenadas.map((m) => String(m.cursoId))),
     ].map((idTexto) => new Types.ObjectId(idTexto));
-
-    // 2. Traemos TODOS los cursos en un solo viaje a Mongoose
-    const cursosBD = await this.cursosService.buscarPorIds(idsCursosUnicos);
-
-    // 3. Creamos un diccionario en memoria O(1)
-    const mapaCursos = new Map(cursosBD.map((c) => [String(c._id), c.nombre]));
-
-    // 4. Mapeamos las matrículas instantáneamente (sin async/await dentro del loop)
-    const matriculas = [...alumno.matriculas]
-      .sort((a, b) => b.anio - a.anio)
-      .map(({ anio, estado, cursoId }) => ({
-        anio,
-        estado,
-        curso: {
-          id: String(cursoId),
-          nombre: mapaCursos.get(String(cursoId)) ?? null,
-        },
-      }));
 
     // Asistencia y alertas del año de la matrícula activa o, si no hay, la última.
     const { anio } =
-      matriculas.find((m) => m.estado === 'activa') ?? matriculas[0];
+      matriculasOrdenadas.find((m) => m.estado === 'activa') ??
+      matriculasOrdenadas[0];
+    const verPie = usuario.permisos.includes('pie.ver');
     const verAlertas = usuario.permisos.includes('alertas.ver');
 
-    // 5. Lo demás, en paralelo
-    const [evaluaciones, pie, semestres, estado, alertas] = await Promise.all([
-      this.evaluacionesService.listarPorAlumno(id),
-      // Dato sensible: solo con `pie.ver` (sección 8.2).
-      usuario.permisos.includes('pie.ver')
-        ? this.alumnosService.obtenerDatosPie(id)
-        : Promise.resolve(undefined),
-      this.alertasService.asistenciaPorSemestre(id, anio),
-      verAlertas ? this.alertasService.estadoDe(id, anio) : null,
-      verAlertas
-        ? this.alertasService.alertasAbiertas(id, anio)
-        : ([] as AlertaDocument[]),
-    ]);
+    // Todas las consultas independientes corren en paralelo (sin waterfall).
+    const [cursosBD, evaluaciones, pie, semestres, estado, alertas] =
+      await Promise.all([
+        this.cursosService.buscarPorIds(idsCursosUnicos),
+        this.evaluacionesService.listarPorAlumno(id),
+        // Dato sensible: solo con `pie.ver` (sección 8.2).
+        verPie
+          ? this.alumnosService.obtenerDatosPie(id)
+          : Promise.resolve(undefined),
+        this.alertasService.asistenciaPorSemestre(id, anio),
+        verAlertas ? this.alertasService.estadoDe(id, anio) : null,
+        verAlertas
+          ? this.alertasService.alertasAbiertas(id, anio)
+          : ([] as AlertaDocument[]),
+      ]);
+
+    const mapaCursos = new Map(cursosBD.map((c) => [String(c._id), c.nombre]));
+    const matriculas = matriculasOrdenadas.map((matricula) => ({
+      anio: matricula.anio,
+      estado: matricula.estado,
+      curso: {
+        id: String(matricula.cursoId),
+        nombre: mapaCursos.get(String(matricula.cursoId)) ?? null,
+      },
+    }));
 
     this.auditar(usuario, id, ip, 'ficha.ver');
 
@@ -95,7 +93,7 @@ export class FichasService {
       apellidoPaterno: alumno.apellidoPaterno,
       apellidoMaterno: alumno.apellidoMaterno,
       matriculas,
-      ...(usuario.permisos.includes('pie.ver') && {
+      ...(verPie && {
         pie: pie ? { participa: pie.participa, tipoNee: pie.tipoNee } : null,
       }),
       evaluaciones: evaluaciones.map((resultado) => ({

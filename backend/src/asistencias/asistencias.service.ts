@@ -27,6 +27,14 @@ export class AsistenciasService {
       porcentaje: calcularPorcentaje(datos.diasPresente, datos.diasTrabajados),
     });
   }
+
+  guardarMensualesLote(datos: DatosAsistenciaMensual[]): Promise<void> {
+    const registros = datos.map((item) => ({
+      ...item,
+      porcentaje: calcularPorcentaje(item.diasPresente, item.diasTrabajados),
+    }));
+    return this.asistenciasRepo.guardarMensualesLote(registros);
+  }
 }
 
 /** % de asistencia con un decimal: 15 de 17 días → 88,2. */

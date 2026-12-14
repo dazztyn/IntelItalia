@@ -4,6 +4,7 @@ import type {
   ParametrosAsistencia,
   RangoAsistencia,
   RegistroMensual,
+  SemestreEvaluado,
 } from './interfaces/asistencia-semestral.interface';
 
 /** Rango que contiene el porcentaje: `desde` inclusivo, `hasta` exclusivo. */
@@ -24,14 +25,13 @@ export function categorizar(
 }
 
 /**
- * Asistencia de cada semestre con datos, en el orden de la regla (el último es
- * el semestre en curso). `meses` son los registros de un alumno en un año. El %
- * suma los días de los meses; nunca promedia porcentajes.
+ * Evalúa cada semestre con datos junto al rango de la regla que le corresponde,
+ * evitando repetir `categorizar()` en los evaluadores.
  */
-export function asistenciaPorSemestre(
+export function evaluarAsistenciaSemestral(
   meses: RegistroMensual[],
   { rangos, semestres }: ParametrosAsistencia,
-): AsistenciaSemestre[] {
+): SemestreEvaluado[] {
   return semestres.flatMap((semestre) => {
     const registros = meses.filter(({ periodo }) =>
       semestre.meses.includes(Number(periodo.slice(5))),
@@ -45,17 +45,34 @@ export function asistenciaPorSemestre(
       diasTrabajados += registro.diasTrabajados;
     }
     const porcentaje = calcularPorcentaje(diasPresente, diasTrabajados);
-    const { categoria, severidad } = categorizar(porcentaje, rangos);
+    const rango = categorizar(porcentaje, rangos);
 
     return [
       {
-        periodo: `${registros[0].periodo.slice(0, 4)}-${semestre.codigo}`,
-        diasPresente,
-        diasTrabajados,
-        porcentaje,
-        categoria,
-        severidad,
+        semestre: {
+          periodo: `${registros[0].periodo.slice(0, 4)}-${semestre.codigo}`,
+          diasPresente,
+          diasTrabajados,
+          porcentaje,
+          categoria: rango.categoria,
+          severidad: rango.severidad,
+        },
+        rango,
       },
     ];
   });
+}
+
+/**
+ * Asistencia de cada semestre con datos, en el orden de la regla (el último es
+ * el semestre en curso). `meses` son los registros de un alumno en un año. El %
+ * suma los días de los meses; nunca promedia porcentajes.
+ */
+export function asistenciaPorSemestre(
+  meses: RegistroMensual[],
+  parametros: ParametrosAsistencia,
+): AsistenciaSemestre[] {
+  return evaluarAsistenciaSemestral(meses, parametros).map(
+    ({ semestre }) => semestre,
+  );
 }

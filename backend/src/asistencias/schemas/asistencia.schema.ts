@@ -46,4 +46,5 @@ AsistenciaSchema.index(
   { alumnoId: 1, cursoId: 1, periodo: 1 },
   { unique: true },
 );
+AsistenciaSchema.index({ alumnoId: 1, periodo: 1 });
 AsistenciaSchema.index({ cursoId: 1, periodo: 1 });

@@ -6,10 +6,8 @@ import { CursosService } from '../../cursos/cursos.service';
 import { EvaluacionesService } from '../../evaluaciones/evaluaciones.service';
 import { CargaDto } from '../dto/carga.dto';
 import { FIRMAS_ARCHIVO } from '../firmas-archivo';
-import { ArchivoLetrapps } from '../interfaces/archivo-letrapps.interface';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
 import { DatosFilaVistaPrevia } from '../interfaces/vista-previa.interface';
-import { FormatoInvalidoError } from '../parsers/comun';
 import { parsearLetrapps } from '../parsers/letrapps.parser';
 import { AliasNombresRepository } from '../repositorios/alias-nombres.repository';
 import { FuenteCarga } from '../schemas/carga.schema';
@@ -17,7 +15,7 @@ import {
   DatosParseados,
   FilaAprobada,
   FilaExtraida,
-} from './estrategia-carga.interface';
+} from '../interfaces/estrategia-carga.interface';
 import { ProcesadorCargaBase } from './procesador-carga.base';
 
 interface DatosLetrapps {
@@ -42,6 +40,7 @@ export class LetrappsEstrategia extends ProcesadorCargaBase<
   readonly permiso = 'cargas.evaluaciones' as const;
   readonly extension = '.pdf';
   readonly firmaBytes = FIRMAS_ARCHIVO.PDF;
+  protected readonly campoErrorFila = 'lectura';
 
   constructor(
     cursosService: CursosService,
@@ -68,15 +67,7 @@ export class LetrappsEstrategia extends ProcesadorCargaBase<
       throw new BadRequestException('anio es obligatorio para Letrapps');
     }
 
-    let letrapps: ArchivoLetrapps;
-    try {
-      letrapps = await parsearLetrapps(archivo.buffer);
-    } catch (error) {
-      if (error instanceof FormatoInvalidoError) {
-        throw new BadRequestException(error.message);
-      }
-      throw error;
-    }
+    const letrapps = await parsearLetrapps(archivo.buffer);
     if (`medicion${letrapps.medicion}` !== momento) {
       throw new BadRequestException(
         `El archivo es de la Medición N° ${letrapps.medicion} y se eligió ${momento}`,
@@ -117,28 +108,26 @@ export class LetrappsEstrategia extends ProcesadorCargaBase<
     };
   }
 
-  protected async guardarFilas(
+  protected guardarFilas(
     filasAprobadas: FilaAprobada<DatosLetrapps>[],
     curso: CursoDocument,
     anio: number,
     cargaId: Types.ObjectId,
     meta: MetaLetrapps,
   ): Promise<void> {
-    await Promise.all(
-      filasAprobadas.map(({ filaOriginal, alumnoId }) =>
-        this.evaluacionesService.guardarResultado({
-          alumnoId: new Types.ObjectId(alumnoId),
-          tipoEvaluacionId: meta.tipoId,
-          cursoId: curso._id,
-          anio,
-          momento: meta.momento,
-          area: 'lenguaje',
-          resultados: { ...filaOriginal.datos },
-          // ⏳ Falta el estándar de cada nivel (sección 4.3).
-          nivelNormalizado: null,
-          cargaId,
-        }),
-      ),
+    return this.evaluacionesService.guardarResultadosLote(
+      filasAprobadas.map(({ filaOriginal, alumnoId }) => ({
+        alumnoId: new Types.ObjectId(alumnoId),
+        tipoEvaluacionId: meta.tipoId,
+        cursoId: curso._id,
+        anio,
+        momento: meta.momento,
+        area: 'lenguaje' as const,
+        resultados: { ...filaOriginal.datos },
+        // ⏳ Falta el estándar de cada nivel (sección 4.3).
+        nivelNormalizado: null,
+        cargaId,
+      })),
     );
   }
 }

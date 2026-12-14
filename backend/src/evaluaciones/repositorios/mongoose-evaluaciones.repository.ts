@@ -1,17 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import {
-  TipoEvaluacion,
-  TipoEvaluacionDocument,
-} from '../schemas/tipo-evaluacion.schema';
+import { DatosResultado } from '../interfaces/datos-resultado.interface';
+import { ResultadoEvaluacionPopulado } from '../interfaces/resultado-evaluacion-populado.interface';
 import {
   ResultadoEvaluacion,
   ResultadoEvaluacionDocument,
 } from '../schemas/resultado-evaluacion.schema';
-import { DatosResultado } from '../interfaces/datos-resultado.interface';
+import {
+  TipoEvaluacion,
+  TipoEvaluacionDocument,
+} from '../schemas/tipo-evaluacion.schema';
 import { EvaluacionesRepository } from './evaluaciones.repository';
-import { ResultadoEvaluacionPopulado } from '../interfaces/resultado-evaluacion-populado.interface';
+
+type ResumenTipoEvaluacion = Pick<
+  TipoEvaluacion,
+  'codigo' | 'nombre' | 'momentos'
+>;
+type PobladoTipoEvaluacion = {
+  tipoEvaluacionId: ResumenTipoEvaluacion;
+};
 
 @Injectable()
 export class MongooseEvaluacionesRepository extends EvaluacionesRepository {
@@ -52,17 +60,31 @@ export class MongooseEvaluacionesRepository extends EvaluacionesRepository {
       .exec();
   }
 
+  async guardarResultadosLote(datos: DatosResultado[]): Promise<void> {
+    if (datos.length === 0) return;
+
+    const operaciones = datos.map(
+      ({ alumnoId, tipoEvaluacionId, anio, momento, area, ...resto }) => ({
+        updateOne: {
+          filter: { alumnoId, tipoEvaluacionId, anio, momento, area },
+          update: { $set: resto },
+          upsert: true,
+        },
+      }),
+    );
+
+    await this.resultadoModel.bulkWrite(operaciones);
+  }
+
   async listarPorAlumno(
     alumnoId: Types.ObjectId,
   ): Promise<ResultadoEvaluacionPopulado[]> {
     const resultados = await this.resultadoModel
       .find({ alumnoId })
-      .populate<{
-        tipoEvaluacionId: Pick<
-          TipoEvaluacion,
-          'codigo' | 'nombre' | 'momentos'
-        >;
-      }>('tipoEvaluacionId', 'codigo nombre momentos')
+      .populate<PobladoTipoEvaluacion>(
+        'tipoEvaluacionId',
+        'codigo nombre momentos',
+      )
       .exec();
 
     const orden = (r: (typeof resultados)[number]) =>

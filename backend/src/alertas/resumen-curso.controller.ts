@@ -7,8 +7,6 @@ import {
 } from '@nestjs/common';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
-import { AlumnosService } from '../alumnos/alumnos.service';
-import { resumenAlumno } from '../alumnos/resumen-alumno';
 import {
   RequierePermisos,
   UsuarioActual,
@@ -17,7 +15,6 @@ import {
 import { CursosService } from '../cursos/cursos.service';
 import { tieneAccesoACurso } from '../usuarios/alcance';
 import { AlertasService } from './alertas.service';
-import { contarSemaforos } from './resumen-estados';
 
 // Va en este módulo y no en CursosController: AlertasModule ya importa
 // CursosModule, y al revés habría una dependencia circular.
@@ -25,7 +22,6 @@ import { contarSemaforos } from './resumen-estados';
 export class ResumenCursoController {
   constructor(
     private readonly cursosService: CursosService,
-    private readonly alumnosService: AlumnosService,
     private readonly alertasService: AlertasService,
   ) {}
 
@@ -42,35 +38,9 @@ export class ResumenCursoController {
     const curso = await this.cursosService.buscarPorId(id);
     if (!curso) throw new NotFoundException('El curso no existe');
 
-    const verAlertas = usuario.permisos.includes('alertas.ver');
-    const [alumnos, estados] = await Promise.all([
-      this.alumnosService.listarPorCurso(curso._id, curso.anio),
-      this.alertasService.estadosDeCurso(curso._id, curso.anio),
-    ]);
-    const estadoDe = new Map(estados.map((e) => [String(e.alumnoId), e]));
-    const conteo = contarSemaforos(
-      alumnos.map((a) => estadoDe.get(String(a._id))?.semaforo ?? null),
+    return this.alertasService.resumenCurso(
+      curso,
+      usuario.permisos.includes('alertas.ver'),
     );
-
-    const filas = alumnos.map((alumno) => {
-      const estado = estadoDe.get(String(alumno._id));
-      const semaforo = estado?.semaforo ?? null;
-      return {
-        ...resumenAlumno(alumno),
-        porcentajeAsistencia: estado?.porcentajeAsistencia ?? null,
-        categoriaAsistencia: estado?.categoriaAsistencia ?? null,
-        periodoAsistencia: estado?.periodoAsistencia ?? null,
-        ...(verAlertas && {
-          semaforo,
-          alertasActivas: estado?.alertasActivas.length ?? 0,
-        }),
-      };
-    });
-
-    return {
-      curso: { id: curso._id, nombre: curso.nombre, anio: curso.anio },
-      alumnos: filas,
-      ...(verAlertas && { conteo }),
-    };
   }
 }

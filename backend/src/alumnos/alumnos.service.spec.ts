@@ -5,9 +5,15 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Types } from 'mongoose';
+import { EVENTO_AUDITORIA_ACCESO } from '../comun/auditoria';
 import type { UsuarioAutorizado } from '../comun/autorizacion';
+import {
+  ErrorRegistroDuplicado,
+  ErrorValidacionPersistencia,
+} from '../comun/errores-persistencia';
 import { AlumnoDocument } from './alumno.schema';
 import { AlumnosService } from './alumnos.service';
+import type { DatosPersonalesAlumno } from './interfaces/datos-alumno.interface';
 import { AlumnosRepository } from './repositorios/alumnos.repository';
 
 // Datos ficticios; el RUT es válido pero inventado.
@@ -24,14 +30,18 @@ const directora = {
 function alumnoGuardado(
   matriculas: Array<{ anio: number; cursoId: Types.ObjectId; estado: string }>,
 ) {
-  return { _id: new Types.ObjectId(), matriculas, set: jest.fn() };
+  return { _id: new Types.ObjectId(), matriculas };
 }
 
 describe('AlumnosService', () => {
   let repo: jest.Mocked<
     Pick<
       AlumnosRepository,
-      'crear' | 'guardar' | 'buscarPorRut' | 'buscarPorId'
+      | 'crear'
+      | 'guardar'
+      | 'actualizarDatosPersonales'
+      | 'buscarPorRut'
+      | 'buscarPorId'
     >
   >;
   let eventos: { emit: jest.Mock };
@@ -41,6 +51,10 @@ describe('AlumnosService', () => {
     repo = {
       crear: jest.fn((d) => Promise.resolve(d as unknown as AlumnoDocument)),
       guardar: jest.fn((a) => Promise.resolve(a)),
+      actualizarDatosPersonales: jest.fn<
+        Promise<AlumnoDocument>,
+        [AlumnoDocument, Partial<DatosPersonalesAlumno>]
+      >((a) => Promise.resolve(a)),
       buscarPorRut: jest.fn().mockResolvedValue(null),
       buscarPorId: jest.fn(),
     };
@@ -76,7 +90,7 @@ describe('AlumnosService', () => {
         }),
       );
       expect(eventos.emit).toHaveBeenCalledWith(
-        'auditoria.acceso',
+        EVENTO_AUDITORIA_ACCESO,
         expect.objectContaining({ accion: 'alumno.ingresar' }),
       );
     });
@@ -138,138 +152,18 @@ describe('AlumnosService', () => {
       expect(repo.crear).not.toHaveBeenCalled();
     });
 
-    it('traduce la clave duplicada a 409', async () => {
-      repo.crear.mockRejectedValue(Object.assign(new Error(), { code: 11000 }));
-
+    it('traduce la clave duplicada a 409 y errores de validación a 400', async () => {
+      repo.crear.mockRejectedValueOnce(new ErrorRegistroDuplicado());
       await expect(
         servicio.ingresarEnCurso(curso, datos, directora, 'ip'),
       ).rejects.toThrow(ConflictException);
-    });
-  });
 
-  describe('planificarNomina', () => {
-    const fila = {
-      fila: 1,
-      rut: RUT,
-      ipe: null,
-      apellidoPaterno: 'FICTICIA',
-      apellidoMaterno: null,
-      nombres: 'ANA',
-      fechaIngreso: '2026-03-01',
-      fechaRetiro: null,
-    };
-    const retiro = { ...fila, fechaRetiro: '2026-07-10' };
-    const matricula = (
-      cursoId: Types.ObjectId,
-      estado: string,
-      fechaRetiro: Date | null = null,
-    ) => ({
-      anio: 2026,
-      cursoId,
-      estado,
-      fechaIngreso: new Date('2026-03-01'),
-      fechaRetiro,
-    });
-    const planificar = async (
-      matriculas: ReturnType<typeof matricula>[],
-      datosFila: typeof fila | typeof retiro = fila,
-    ) => {
-      repo.buscarPorRut.mockResolvedValue({
-        ...alumnoGuardado(matriculas),
-        nombreNormalizado: 'ANA FICTICIA',
-      } as unknown as AlumnoDocument);
-      const [accion] = await servicio.planificarNomina(curso, [datosFila]);
-      return accion;
-    };
-
-    it('crea al que no existe, sin guardar nada', async () => {
-      const [accion] = await servicio.planificarNomina(curso, [fila]);
-
-      expect(accion).toMatchObject({ accion: 'crear', alumno: null });
-      expect(repo.crear).not.toHaveBeenCalled();
-    });
-
-    it('no toca al que ya está igual, aunque el nombre venga en mayúsculas', async () => {
-      expect(await planificar([matricula(curso._id, 'activa')])).toMatchObject({
-        accion: 'sinCambios',
-        nombreDistinto: false,
-      });
-    });
-
-    it('avisa que el nombre del SIGE es distinto', async () => {
-      expect(
-        await planificar([matricula(curso._id, 'activa')], {
-          ...fila,
-          nombres: 'ANA MARIA',
-        }),
-      ).toMatchObject({ accion: 'sinCambios', nombreDistinto: true });
-    });
-
-    it('actualiza a retirada y de vuelta a activa', async () => {
-      expect(
-        await planificar([matricula(curso._id, 'activa')], retiro),
-      ).toMatchObject({ accion: 'actualizar' });
-      expect(
-        await planificar([
-          matricula(curso._id, 'retirada', new Date('2026-07-10')),
-        ]),
-      ).toMatchObject({ accion: 'actualizar' });
-    });
-
-    it('matricula al que no tiene matrícula ese año o quedó retirado en otro curso', async () => {
-      expect(await planificar([])).toMatchObject({ accion: 'matricular' });
-      expect(
-        await planificar([matricula(otroCurso, 'retirada')]),
-      ).toMatchObject({ accion: 'matricular' });
-    });
-
-    it('no matricula al que está activo en otro curso, salvo que sea un retiro', async () => {
-      const enOtro = matricula(otroCurso, 'activa');
-
-      expect(await planificar([enOtro])).toMatchObject({
-        accion: 'error',
-        mensaje: expect.stringContaining('otro curso') as string,
-      });
-      expect(await planificar([enOtro], retiro)).toMatchObject({
-        accion: 'matricular',
-      });
-      // Reactivar la retirada de este curso dejaría dos activas.
-      expect(
-        await planificar([matricula(curso._id, 'retirada'), enOtro]),
-      ).toMatchObject({ accion: 'error' });
-    });
-
-    it('marca como error el RUT repetido y la fila ilegible', async () => {
-      const acciones = await servicio.planificarNomina(curso, [
-        fila,
-        { ...fila, fila: 2 },
-        { ...fila, fila: 3, rut: null, error: 'Falta el RUN' },
-      ]);
-
-      expect(acciones.map((a) => a.accion)).toEqual([
-        'crear',
-        'error',
-        'error',
-      ]);
-      expect(acciones[1].mensaje).toContain('otra fila');
-      expect(acciones[2].mensaje).toBe('Falta el RUN');
-    });
-
-    it('al aplicar, el fallo de una fila no corta las demás', async () => {
       repo.crear.mockRejectedValueOnce(
-        Object.assign(new Error(), { code: 11000 }),
+        new ErrorValidacionPersistencia(['El RUT no es válido']),
       );
-      const acciones = await servicio.planificarNomina(curso, [
-        fila,
-        { ...fila, fila: 2, rut: '22222222-2' },
-      ]);
-
-      await expect(servicio.aplicarNomina(curso, acciones)).resolves.toEqual({
-        filasGuardadas: 1,
-        errores: [
-          { fila: 1, mensaje: 'Ya existe un alumno con ese RUT o IPE' },
-        ],
-      });
+      await expect(
+        servicio.ingresarEnCurso(curso, datos, directora, 'ip'),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -287,9 +181,11 @@ describe('AlumnosService', () => {
         'ip',
       );
 
-      expect(alumno.set).toHaveBeenCalledWith({ nombres: 'Ana María' });
+      expect(repo.actualizarDatosPersonales).toHaveBeenCalledWith(alumno, {
+        nombres: 'Ana María',
+      });
       expect(eventos.emit).toHaveBeenCalledWith(
-        'auditoria.acceso',
+        EVENTO_AUDITORIA_ACCESO,
         expect.objectContaining({ accion: 'alumno.corregir' }),
       );
     });

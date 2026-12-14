@@ -1,9 +1,9 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { TipoEvaluacionDocument } from './schemas/tipo-evaluacion.schema';
-import { TIPOS_EVALUACION_INICIALES } from './tipos-iniciales';
 import { DatosResultado } from './interfaces/datos-resultado.interface';
 import { EvaluacionesRepository } from './repositorios/evaluaciones.repository';
+import { TipoEvaluacionDocument } from './schemas/tipo-evaluacion.schema';
+import { TIPOS_EVALUACION_INICIALES } from './tipos-iniciales';
 
 @Injectable()
 export class EvaluacionesService implements OnModuleInit {
@@ -25,6 +25,10 @@ export class EvaluacionesService implements OnModuleInit {
 
   guardarResultado(datos: DatosResultado): Promise<void> {
     return this.evaluacionesRepo.guardarResultado(datos);
+  }
+
+  guardarResultadosLote(datos: DatosResultado[]): Promise<void> {
+    return this.evaluacionesRepo.guardarResultadosLote(datos);
   }
 
   listarPorAlumno(alumnoId: Types.ObjectId) {

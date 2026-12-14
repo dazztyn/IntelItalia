@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Alumno, AlumnoSchema } from './alumno.schema';
 import { AlumnosController } from './alumnos.controller';
 import { AlumnosService } from './alumnos.service';
+import { NominaAlumnosService } from './nomina-alumnos.service';
 import { AlumnosRepository } from './repositorios/alumnos.repository';
 import { MongooseAlumnosRepository } from './repositorios/mongoose-alumnos.repository';
 
@@ -15,8 +16,9 @@ import { MongooseAlumnosRepository } from './repositorios/mongoose-alumnos.repos
   controllers: [AlumnosController],
   providers: [
     AlumnosService,
+    NominaAlumnosService,
     { provide: AlumnosRepository, useClass: MongooseAlumnosRepository },
   ],
-  exports: [AlumnosService],
+  exports: [AlumnosService, NominaAlumnosService],
 })
 export class AlumnosModule {}

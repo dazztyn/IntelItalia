@@ -10,4 +10,9 @@ export abstract class AsistenciasRepository {
 
   /** Crea o reemplaza la asistencia del alumno en ese curso y mes. */
   abstract guardarMensual(datos: RegistroAsistenciaMensual): Promise<void>;
+
+  /** Crea o reemplaza varias asistencias mensuales en una sola operación en lote. */
+  abstract guardarMensualesLote(
+    datos: RegistroAsistenciaMensual[],
+  ): Promise<void>;
 }

@@ -35,3 +35,8 @@ export interface AsistenciaSemestre {
   categoria: string;
   severidad: Severidad | 'ninguna';
 }
+
+export interface SemestreEvaluado {
+  semestre: AsistenciaSemestre;
+  rango: RangoAsistencia;
+}

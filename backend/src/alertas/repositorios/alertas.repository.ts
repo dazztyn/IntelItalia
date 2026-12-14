@@ -1,16 +1,11 @@
 import { Types } from 'mongoose';
+import type {
+  CambiosAlertasLote,
+  NuevaAlerta,
+} from '../interfaces/cambios-alertas-lote.interface';
 import { Alerta, AlertaDocument } from '../schemas/alerta.schema';
 
-export type NuevaAlerta = Pick<
-  Alerta,
-  | 'alumnoId'
-  | 'anio'
-  | 'tipo'
-  | 'area'
-  | 'severidad'
-  | 'detalle'
-  | 'fechaDeteccion'
->;
+export type { NuevaAlerta } from '../interfaces/cambios-alertas-lote.interface';
 
 export abstract class AlertasRepository {
   /** Alertas `activa` o `enSeguimiento` del año. */
@@ -23,4 +18,6 @@ export abstract class AlertasRepository {
     id: Types.ObjectId,
     cambios: Partial<Alerta>,
   ): Promise<void>;
+  /** Aplica creaciones, actualizaciones y cierres de alertas en un solo `bulkWrite`. */
+  abstract aplicarCambiosLote(cambios: CambiosAlertasLote): Promise<void>;
 }
