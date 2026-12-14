@@ -3,9 +3,16 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export type ObservacionDocument = HydratedDocument<Observacion>;
 
-// ⚠️ Las observaciones de tipo "psicosocial" son datos sensibles (Ley 21.719):
-// solo deben crearse y leerse con el permiso `observaciones.verPsicosocial`.
-export const TIPOS_OBSERVACION = ['general', 'psicosocial'] as const;
+// ⚠️ Datos sensibles (Ley 21.719, docs/ARQUITECTURA.md sección 3.10):
+// - `psicosocial`: solo con el permiso `observaciones.verPsicosocial`.
+// - `pie`: solo con el permiso `pie.ver`.
+export const TIPOS_OBSERVACION = [
+  'pedagogica',
+  'convivencia',
+  'psicosocial',
+  'pie',
+  'general',
+] as const;
 export type TipoObservacion = (typeof TIPOS_OBSERVACION)[number];
 
 @Schema({

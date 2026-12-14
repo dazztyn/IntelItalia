@@ -2,14 +2,14 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MongooseModule } from '@nestjs/mongoose';
+import { CacheModule } from './comun/cache/cache.module';
 import {
   esquemaVariablesEntorno,
   VariablesEntorno,
 } from './configuracion/validacion';
 
-// Configuración validada, conexión a MongoDB y eventos (AlumnosService emite la
-// auditoría). Lo usan la API (AppModule) y los scripts que corren fuera de ella,
-// como la carga de datos ficticios.
+// Configuración validada, conexión a MongoDB, caché y eventos.
+// Lo usan la API (AppModule) y los scripts que corren fuera de ella.
 @Module({
   imports: [
     EventEmitterModule.forRoot(),
@@ -26,6 +26,7 @@ import {
         uri: configuracion.get('MONGO_URI', { infer: true }),
       }),
     }),
+    CacheModule,
   ],
 })
 export class NucleoModule {}

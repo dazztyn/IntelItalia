@@ -7,6 +7,7 @@ import { AliasNombreSchema } from '../cargas/schemas/alias-nombre.schema';
 import { CargaSchema } from '../cargas/schemas/carga.schema';
 import { CursoSchema } from '../cursos/curso.schema';
 import { ResultadoEvaluacionSchema } from '../evaluaciones/schemas/resultado-evaluacion.schema';
+import { ObservacionSchema } from '../observaciones/observacion.schema';
 import { UsuarioSchema } from '../usuarios/schemas/usuario.schema';
 
 // Con `Types.ObjectId` en @Prop, Mongoose registra Mixed y no convierte ids en texto.
@@ -22,6 +23,7 @@ describe('Referencias de los esquemas', () => {
       CargaSchema,
       CursoSchema,
       ResultadoEvaluacionSchema,
+      ObservacionSchema,
       UsuarioSchema,
     ];
 
