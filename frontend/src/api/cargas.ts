@@ -13,10 +13,6 @@ export interface FilaVistaPrevia {
   candidatos: Array<{ id: string; nombreCompleto: string }>
   porAlias?: boolean
   resultados: Record<string, unknown> | null
-  /** @deprecated Solo DIA: usar `resultados.porcentajesPorEje`. */
-  porcentajesPorEje?: Record<string, number> | null
-  /** @deprecated Solo DIA: usar `resultados.porcentajeLogro`. */
-  porcentajeLogro?: number | null
   mensaje?: string
 }
 
