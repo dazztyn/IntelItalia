@@ -34,9 +34,11 @@ describe('parsearDia', () => {
         reflexionar: 20.25,
       },
       porcentajeLogro: 48.58,
+      nivelLogro: null,
       error: undefined,
     });
     expect(dia.filas[1].porcentajeLogro).toBe(90);
+    expect(dia.conNivelLogro).toBe(false);
   });
 
   it('reconoce Matemática y usa los OA como claves', async () => {
@@ -96,6 +98,71 @@ describe('parsearDia', () => {
 
     expect(conTexto).toMatchObject({ nivel: '3', letra: 'B' });
     expect(sinLetra).toMatchObject({ nivel: '4', letra: null });
+  });
+
+  it('lee el monitoreo de Lectura con su nivel de logro', async () => {
+    const dia = await parsearDia(
+      await crearDiaFicticio({
+        monitoreo: true,
+        filas: [
+          [1, 'ROJAS LUIS', '100,00', '69,23', '75,00', 'nivel II'],
+          [2, 'SOTO ANA', '83,33', '71,43', '50,00', 'NIVEL III'],
+          [3, 'PÉREZ JUAN', null, null, null, null],
+        ],
+      }),
+    );
+
+    expect(dia.area).toBe('lenguaje');
+    expect(dia.conNivelLogro).toBe(true);
+    expect(dia.ejes).toEqual([
+      'localizar',
+      'interpretarRelacionar',
+      'reflexionar',
+    ]);
+    expect(dia.filas.map((f) => f.nivelLogro)).toEqual([
+      'nivelII',
+      'nivelIII',
+      null,
+    ]);
+    expect(dia.filas[2]).toMatchObject({ porcentajesPorEje: null });
+    expect(dia.filas[2].error).toBeUndefined();
+  });
+
+  it('reconoce el monitoreo de Matemática por sus ejes temáticos', async () => {
+    const dia = await parsearDia(
+      await crearDiaFicticio({
+        area: 'matematica',
+        monitoreo: true,
+        filas: [
+          [1, 'ROJAS LUIS', '77,27', '50', '100', '66,67', '66,67', 'nivel I'],
+        ],
+      }),
+    );
+
+    expect(dia.area).toBe('matematica');
+    expect(dia.filas[0].porcentajesPorEje).toEqual({
+      numerosOperaciones: 77.27,
+      patronesAlgebra: 50,
+      geometria: 100,
+      medicion: 66.67,
+      datosProbabilidades: 66.67,
+    });
+    expect(dia.filas[0].nivelLogro).toBe('nivelI');
+  });
+
+  it('marca error de fila con un nivel de logro desconocido', async () => {
+    const dia = await parsearDia(
+      await crearDiaFicticio({
+        monitoreo: true,
+        filas: [[1, 'ROJAS LUIS', 50, 50, 50, 'nivel IV']],
+      }),
+    );
+
+    expect(dia.filas[0]).toMatchObject({
+      nivelLogro: null,
+      porcentajesPorEje: null,
+      error: 'Nivel de logro desconocido',
+    });
   });
 
   it('rechaza archivos que no tienen el formato del DIA', async () => {

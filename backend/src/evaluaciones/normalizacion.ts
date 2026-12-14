@@ -2,8 +2,8 @@ import type { NivelNormalizado } from './schemas/resultado-evaluacion.schema';
 import type { TipoEvaluacion } from './schemas/tipo-evaluacion.schema';
 
 // Traduce un resultado a bajo | medio | adecuado según `reglaNormalizacion`
-// (docs/ARQUITECTURA.md, sección 4.3). Hoy solo se implementa `estandarNivel`
-// (Letrapps); el DIA (`rangos`) sigue en `null` hasta que la escuela dé los cortes.
+// (docs/ARQUITECTURA.md, sección 4.3). Se implementan `estandarNivel` (Letrapps)
+// y `mapa` (DIA: nivel de logro de la Agencia).
 
 /** `reglaNormalizacion` de tipo `estandarNivel`. */
 export interface ReglaEstandarNivel {
@@ -16,7 +16,24 @@ export interface ReglaEstandarNivel {
   estandarPorNivel: Record<string, Record<string, string>>;
 }
 
+/** `reglaNormalizacion` de tipo `mapa`: el valor de un campo → nivel. */
+export interface ReglaMapa {
+  tipo: 'mapa';
+  campo: string;
+  mapa: Record<string, NivelNormalizado>;
+}
+
 const ORDEN_NIVELES: NivelNormalizado[] = ['bajo', 'medio', 'adecuado'];
+
+function esReglaMapa(regla: unknown): regla is ReglaMapa {
+  const r = regla as Partial<ReglaMapa> | null;
+  return (
+    r?.tipo === 'mapa' &&
+    typeof r.campo === 'string' &&
+    typeof r.mapa === 'object' &&
+    r.mapa !== null
+  );
+}
 
 function esReglaEstandarNivel(regla: unknown): regla is ReglaEstandarNivel {
   const r = regla as Partial<ReglaEstandarNivel> | null;
@@ -45,6 +62,11 @@ export function normalizarResultado(
   resultados: object,
 ): NivelNormalizado | null {
   const regla = tipo.reglaNormalizacion;
+  if (esReglaMapa(regla)) {
+    const valor = (resultados as Record<string, unknown>)[regla.campo];
+    const nivel = typeof valor === 'string' ? regla.mapa[valor] : undefined;
+    return nivel && ORDEN_NIVELES.includes(nivel) ? nivel : null;
+  }
   if (!esReglaEstandarNivel(regla)) return null;
   const estandar = regla.estandarPorNivel[nivelCurso];
   if (!estandar || regla.campos.length === 0) return null;

@@ -347,7 +347,8 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
   activo: true
 }
 
-// DIA: solo porcentajes por eje (Lectura) o por OA (Matemática), sin nivel de logro
+// DIA: porcentajes por eje (Lectura), por OA (Matemática, diagnóstico) o por eje temático
+// (Matemática, monitoreo). El monitoreo trae además el nivel de logro de la Agencia
 {
   _id: ObjectId,
   codigo: "DIA",
@@ -357,21 +358,24 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
   momentos: ["diagnostico", "monitoreo", "cierre"],
   campos: [
     // lenguaje: { localizar, interpretarRelacionar, reflexionar }; matematica: { OA2, OA3, … }
+    // o, en monitoreo, { numerosOperaciones, patronesAlgebra, geometria, medicion, datosProbabilidades }
     { clave: "porcentajesPorEje", tipo: "mapaNumeros", min: 0, max: 100 },
-    { clave: "porcentajeLogro", tipo: "numero", min: 0, max: 100, calculado: "promedio de porcentajesPorEje" }
+    { clave: "porcentajeLogro", tipo: "numero", min: 0, max: 100, calculado: "promedio de porcentajesPorEje" },
+    { clave: "nivelLogro", tipo: "categoria", orden: ["nivelI", "nivelII", "nivelIII"] }  // solo monitoreo
   ],
-  reglaNormalizacion: {
-    tipo: "rangos",
-    campo: "porcentajeLogro",
-    rangos: [ /* ⏳ cortes a definir por la escuela (Jefa Técnica) */ ]
+  reglaNormalizacion: {                                 // niveles de logro oficiales de la Agencia
+    tipo: "mapa",
+    campo: "nivelLogro",
+    mapa: { nivelI: "bajo", nivelII: "medio", nivelIII: "adecuado" }
   },
   activo: true
 }
 ```
 
 - **Tipos de normalización:** `mapa` (categoría → nivel), `rangos` (número → nivel) y `estandarNivel` (posición respecto de la categoría esperada para el nivel del alumno). Cada instrumento usa **su propio criterio**; el catálogo solo dice cómo traducirlo a la escala común.
-- **Implementación (PGT-54):** colección y servicio en `backend/src/evaluaciones/`. El catálogo trae `DIA` y `LETRAPPS` (PGT-11), definidos en `tipos-iniciales.ts`, que se crean al iniciar la API si no existen, como los roles. La `reglaNormalizacion` del DIA tiene `rangos: []` hasta que la escuela defina los cortes (⏳), y la de Letrapps trae el estándar de 1° a 8° (provisional, sección 4.3). SEPA se agrega con su carga.
-- **Cálculo:** `normalizarResultado` (`backend/src/evaluaciones/normalizacion.ts`) implementa solo `estandarNivel`; con otra regla, un nivel sin estándar (PK, K) o una categoría desconocida devuelve `null`. `LetrappsEstrategia` lo usa al guardar, con el nivel del curso.
+- **Implementación (PGT-54):** colección y servicio en `backend/src/evaluaciones/`. El catálogo trae `DIA` y `LETRAPPS` (PGT-11), definidos en `tipos-iniciales.ts`, que se crean al iniciar la API si no existen, como los roles. La `reglaNormalizacion` del DIA traduce el nivel de logro de la Agencia (sección 4.3), y la de Letrapps trae el estándar de 1° a 8° (provisional, sección 4.3). SEPA se agrega con su carga.
+- **Cálculo:** `normalizarResultado` (`backend/src/evaluaciones/normalizacion.ts`) implementa `estandarNivel` y `mapa` (`rangos` no se usa todavía). Con otra regla, un nivel sin estándar (PK, K), un valor que falta o una categoría desconocida devuelve `null`. `LetrappsEstrategia` y `DiaEstrategia` lo usan al guardar, con el nivel del curso.
+- ⏳ `renormalizar-evaluaciones` copia solo `reglaNormalizacion`, no `campos`: en una base existente, el tipo DIA no lista `nivelLogro` en `campos`. No afecta la clasificación (`mapa` no usa `campos`).
 - **Cambiar una regla en una base que ya existe:** los tipos iniciales no se pisan al iniciar la API. Después de editar `tipos-iniciales.ts`, correr `npm run renormalizar-evaluaciones -- <año>`: copia la regla a la base, vuelve a clasificar los resultados del año y recalcula las alertas. ⏳ Cuando exista una API para editar la regla, este script dejará de copiarla desde el código.
 
 ### 3.7 `resultadosEvaluacion`
@@ -394,7 +398,7 @@ Ejemplos con los campos reales de cada instrumento (ver [sección 4.4](#44-forma
 ```
 
 - **Índice único:** `{ alumnoId, tipoEvaluacionId, anio, momento, area }`.
-- **Implementación (PGT-54):** `EvaluacionesService.guardarResultado` hace un upsert por el índice único, así que recargar un archivo actualiza en vez de duplicar. Mientras no haya cortes, el DIA se guarda con `nivelNormalizado: null` ("sin clasificar"): no genera alertas, y la ficha muestra los porcentajes. Letrapps se clasifica al guardar con el estándar de su nivel (provisional, sección 4.3), y queda `null` si no se puede (p. ej. un curso sin estándar).
+- **Implementación (PGT-54):** `EvaluacionesService.guardarResultado` hace un upsert por el índice único, así que recargar un archivo actualiza en vez de duplicar. El DIA de monitoreo se clasifica con el nivel de logro de la Agencia; el diagnóstico no lo trae y queda con `nivelNormalizado: null` ("sin clasificar"): no genera alertas, y la ficha muestra los porcentajes. Letrapps se clasifica al guardar con el estándar de su nivel (provisional, sección 4.3), y queda `null` si no se puede (p. ej. un curso sin estándar).
 
 ### 3.8 `resultadosSimce`
 
@@ -576,7 +580,7 @@ Cada instrumento usa su propia escala: porcentaje de logro, categorías, palabra
 | Instrumento | Criterio propio | Traducción propuesta |
 |-------------|-----------------|----------------------|
 | **Letrapps** | Categorías de velocidad y calidad, y un **estándar Mineduc** por nivel (tabla de abajo) | `estandarNivel` **solo sobre la calidad**: en el estándar o sobre él → `adecuado`; una categoría bajo él → `medio`; dos o más → `bajo`. ⏳ **Provisional**, a validar con la Jefa Técnica |
-| **DIA** | Solo porcentajes por eje u OA, sin nivel de logro por alumno | `rangos` sobre el promedio de los porcentajes. ⏳ Cortes a definir por la escuela |
+| **DIA** | Porcentajes por eje u OA. En monitoreo, además, el **nivel de logro oficial de la Agencia** por alumno (I, II, III) | `mapa` sobre el nivel de logro: I → `bajo`, II → `medio`, III → `adecuado`. El diagnóstico no trae nivel: queda sin clasificar y no alerta |
 | **SEPA** | Porcentajes por eje, porcentaje del área y puntaje | ⏳ A definir cuando se tenga el formato de carga |
 
 **Estándar Mineduc de Letrapps.** Lo muestran los gráficos de cada informe, como la línea "Estándar Mineduc". Se tomó de los informes de la Medición N° 1 de 1° a 8° (diciembre 2026) y vale para las tres mediciones. ⏳ No se sabe si cambia en las mediciones 2 y 3.
@@ -733,9 +737,15 @@ Muestras anonimizadas que entregó la escuela (octubre y diciembre 2026). Las mu
 - **Tabla:** encabezados en la fila 13 y datos desde la fila 14. La fila 12 es un título combinado sobre las columnas de resultados.
   - Columnas fijas: "Número de Lista" y "Nombre del Estudiante".
   - **Lectura:** título "EJES DE HABILIDAD" y columnas Localizar, Interpretar y relacionar, Reflexionar.
-  - **Matemática:** título "Porcentaje de respuestas de cada estudiante según aprendizajes previos que son clave para abordar los OA basales del nivel actual" y una columna por OA (OA2, OA3, OA5…; en 3° son 12). Los OA cambian según el nivel.
+  - **Matemática (diagnóstico):** título "Porcentaje de respuestas de cada estudiante según aprendizajes previos que son clave para abordar los OA basales del nivel actual" y una columna por OA (OA2, OA3, OA5…; en 3° son 12). Los OA cambian según el nivel.
+  - **Matemática (monitoreo):** título "EJES TEMÁTICOS" y una columna por eje: Números y operaciones, Patrones y álgebra, Geometría, Medición, Datos y probabilidades (claves `numerosOperaciones`, `patronesAlgebra`, `geometria`, `medicion`, `datosProbabilidades`).
+  - **Monitoreo (Lectura y Matemática):** al final, la columna **"NIVEL DE LOGRO"**, con `nivel I`, `nivel II` o `nivel III`. Es la clasificación oficial de la Agencia: I "no logran alcanzar los aprendizajes mínimos", II "logran alcanzar parcialmente", III "logran alcanzar satisfactoriamente". Se guarda como `nivelLogro` (`nivelI`, `nivelII`, `nivelIII`). Un texto distinto es error de fila.
 - **Valores:** porcentajes guardados **como texto con coma decimal** ("73,08"). Se convierten a número.
-- **No viene en el archivo:** el momento (diagnóstico, monitoreo o cierre), el año y un nivel de logro. El momento lo elige el usuario al subir el archivo. El área se reconoce por el título de la fila 12, y el usuario la confirma en la vista previa.
+- **No viene en el archivo:** el momento y el año. El momento lo elige el usuario al subir el archivo, y se valida con el formato: un diagnóstico con "NIVEL DE LOGRO" o un monitoreo sin esa columna se rechazan (400). El área se reconoce por el título de la fila 12 ("EJES TEMÁTICOS" es Matemática), y el usuario la confirma en la vista previa.
+- **El nivel de la Agencia no es el promedio de los ejes:** en Lectura de 2°, un alumno con 100, 69 y 75 quedó en nivel II, y otro con 100, 92 y 50, en nivel III. Por eso se usa el nivel del archivo y no un corte sobre `porcentajeLogro`.
+- **Muestras de monitoreo 2026** (Lectura 2° y 3°, Matemática 2°; nombres vacíos): Lectura 2° 2/14/2 alumnos en los niveles I/II/III, Lectura 3° 1/17/1 y Matemática 2° 1/10/13. Coinciden con el gráfico de torta del informe PDF de la Agencia, que no hace falta cargar.
+- ⏳ **Cierre:** no hay muestra. Mientras tanto, la carga de cierre acepta el archivo con o sin "NIVEL DE LOGRO".
+- **Solo `.xlsx`:** un `.xls` (formato antiguo) se rechaza; hay que guardarlo como `.xlsx`.
 - Faltan algunos n° de lista (alumnos que no rindieron), así que **no** se puede suponer una lista correlativa.
 
 #### SEPA (MIDE UC)
@@ -828,7 +838,7 @@ Criterios entregados por la escuela:
 parametros: { severidadBajo: "alta", severidadMedio: "media", medioSoloSiSeRepite: true }
 ```
 
-- **Una alerta por instrumento y área**, no una por área. `tipo` es el código del instrumento en minúsculas (`letrapps`, después `dia` o `sepa`). Hoy solo Letrapps tiene nivel normalizado: el DIA empezará a alertar cuando tenga cortes, sin cambiar el evaluador.
+- **Una alerta por instrumento y área**, no una por área. `tipo` es el código del instrumento en minúsculas (`letrapps`, después `dia` o `sepa`). Hoy tienen nivel normalizado Letrapps y el DIA de monitoreo (el diagnóstico no trae nivel), sin cambios en el evaluador.
 - **"Último" y "anterior"** son mediciones del **mismo año**, en el orden de `tiposEvaluacion.momentos`, no en el de carga. Un ausente no tiene resultado, así que se compara con la medición anterior que sí tenga.
 - **Con `medioSoloSiSeRepite: false`**, un `medio` siempre alerta.
 - **`detalle`:** `{ instrumento, momento, nivelNormalizado, momentoAnterior, nivelAnterior }`.
@@ -1297,7 +1307,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - **Alcance:** un usuario con `cursosAsignados` solo ve a los alumnos con alguna matrícula en sus cursos. Si no, responde **403** y registra `accesoDenegado`.
 - **`pie`** solo viene si el usuario tiene `pie.ver` (sección 8.2). Puede ser `null` si el alumno no tiene el dato. Sin el permiso, el campo **no aparece**.
 - **Orden:** `matriculas` va del año más reciente al más antiguo. `evaluaciones` también, y dentro del año va por instrumento, momento (en el orden del instrumento: diagnóstico, monitoreo, cierre) y área.
-- **`nivelNormalizado: null`** significa "sin clasificar": el DIA todavía no tiene cortes (sección 4.3). Letrapps sí viene clasificado (`bajo`, `medio` o `adecuado`), con el criterio provisional de la sección 4.3.
+- **`nivelNormalizado: null`** significa "sin clasificar": el diagnóstico del DIA no trae nivel de logro (sección 4.3); el monitoreo sí y viene clasificado. Letrapps sí viene clasificado (`bajo`, `medio` o `adecuado`), con el criterio provisional de la sección 4.3.
 - **Implementación (PGT-27):** `asistencia`, `semaforo` y `alertas` son del año de la matrícula activa o, si no hay, de la más reciente.
   - **`asistencia`:** un elemento por semestre con datos, el último es el semestre en curso. Lista vacía si no hay.
   - **`semaforo` y `alertas`** solo vienen si el usuario tiene `alertas.ver`; sin el permiso, las claves **no aparecen**. `semaforo: null` es "sin datos". `alertas` trae las abiertas (`activa` o `enSeguimiento`).
@@ -1382,7 +1392,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 - [ ] Nombres de las categorías 5.0–5.9 y 4.0–4.9 ("Bueno" y "Suficiente").
 - [ ] **Umbral preventivo:** ¿4.5 o todo el rango 4.0–4.9? Y validar la regla de tendencia.
 - [ ] **Redondeo** de los promedios (¿3,95 → 4,0?).
-- [ ] **Normalización:** estándar Mineduc de Letrapps para cada nivel (y si manda la velocidad, la calidad o la peor de las dos), y cortes de porcentaje para el DIA y SEPA.
+- [ ] **Normalización:** estándar Mineduc de Letrapps para cada nivel (y si manda la velocidad, la calidad o la peor de las dos), el nivel de logro del DIA ya viene de la Agencia (✅ monitoreo; ⏳ cierre sin muestra) y faltan los cortes de SEPA.
 
 **Usuarios y acceso**
 

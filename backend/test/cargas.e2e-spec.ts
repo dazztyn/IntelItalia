@@ -772,4 +772,83 @@ describe('Carga del DIA (e2e)', () => {
       ).expect(403);
     });
   });
+
+  // Después de Letrapps: el test de renormalizarAnio cuenta los resultados del año.
+  describe('DIA de monitoreo', () => {
+    let monitoreo: Buffer;
+    let alumnoNivelI: string;
+
+    beforeAll(async () => {
+      const tercero = await app.get(CursosService).resolverCurso(ANIO, '3');
+      if (tercero.estado !== 'encontrado') throw new Error('sin 3°');
+      const [a, b] = await app
+        .get(AlumnosService)
+        .listarPorCurso(tercero.curso._id, ANIO);
+      alumnoNivelI = String(a._id);
+      const comoDia = (alumno: typeof a) =>
+        [alumno.apellidoPaterno, alumno.apellidoMaterno, alumno.nombres]
+          .filter(Boolean)
+          .join(' ')
+          .toUpperCase();
+      monitoreo = await crearDiaFicticio({
+        curso: '3 A',
+        area: 'matematica',
+        monitoreo: true,
+        filas: [
+          [1, comoDia(a), '20', '30', '40', '10', '25', 'nivel I'],
+          [2, comoDia(b), '90', '95', '100', '80', '85', 'nivel III'],
+        ],
+      });
+    });
+
+    it('rechaza el momento que no calza con el formato', async () => {
+      const ruta = '/api/cargas/vista-previa';
+      const conNivel = await subir(
+        ruta,
+        directoraId,
+        { momento: 'diagnostico' },
+        monitoreo,
+      ).expect(400);
+      expect(cuerpo(conNivel)).toMatchObject({
+        message: 'El archivo trae nivel de logro: es de monitoreo o cierre',
+      });
+      await subir(ruta, directoraId, { momento: 'monitoreo' }).expect(400);
+    });
+
+    it('guarda el nivel de logro, lo normaliza y genera la alerta', async () => {
+      await subir(
+        '/api/cargas',
+        directoraId,
+        { momento: 'monitoreo' },
+        monitoreo,
+      ).expect(201);
+
+      expect(
+        await resultados
+          .findOne({
+            alumnoId: new Types.ObjectId(alumnoNivelI),
+            momento: 'monitoreo',
+            area: 'matematica',
+          })
+          .lean(),
+      ).toMatchObject({
+        resultados: { nivelLogro: 'nivelI' },
+        nivelNormalizado: 'bajo',
+      });
+
+      const ficha = cuerpo(
+        await request(app.getHttpServer())
+          .get(`/api/alumnos/${alumnoNivelI}`)
+          .set('x-usuario-prueba', directoraId)
+          .expect(200),
+      ) as { alertas: unknown[] };
+      expect(ficha.alertas).toContainEqual(
+        expect.objectContaining({
+          tipo: 'dia',
+          area: 'matematica',
+          severidad: 'alta',
+        }),
+      );
+    });
+  });
 });

@@ -14,12 +14,19 @@ export const TIPOS_EVALUACION_INICIALES: TipoEvaluacion[] = [
       // lenguaje: localizar, interpretarRelacionar, reflexionar; matemática: OA2, OA3…
       { clave: 'porcentajesPorEje', tipo: 'mapaNumeros', min: 0, max: 100 },
       { clave: 'porcentajeLogro', tipo: 'numero', min: 0, max: 100 },
+      // Solo monitoreo (y, ⏳ por confirmar, cierre): el diagnóstico no lo trae.
+      {
+        clave: 'nivelLogro',
+        tipo: 'categoria',
+        orden: ['nivelI', 'nivelII', 'nivelIII'],
+      },
     ],
-    // ⏳ La escuela (Jefa Técnica) define los cortes; mientras, nivelNormalizado = null.
+    // Niveles de logro oficiales de la Agencia (sección 4.3). Sin nivel (diagnóstico)
+    // el resultado queda sin clasificar y no genera alertas.
     reglaNormalizacion: {
-      tipo: 'rangos',
-      campo: 'porcentajeLogro',
-      rangos: [],
+      tipo: 'mapa',
+      campo: 'nivelLogro',
+      mapa: { nivelI: 'bajo', nivelII: 'medio', nivelIII: 'adecuado' },
     },
     activo: true,
   },

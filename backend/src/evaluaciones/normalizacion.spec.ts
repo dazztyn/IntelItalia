@@ -78,7 +78,16 @@ describe('normalizarResultado', () => {
     expect(
       normalizarResultado(LETRAPPS, '3', { ppm: 0, calidad: null }),
     ).toBeNull();
-    // El DIA no tiene cortes todavía.
+    // El diagnóstico del DIA no trae nivel de logro.
     expect(normalizarResultado(DIA, '3', { porcentajeLogro: 40 })).toBeNull();
+  });
+
+  it('DIA: traduce el nivel de logro de la Agencia', () => {
+    const dia = (nivelLogro: string) =>
+      normalizarResultado(DIA, '3', { porcentajeLogro: 50, nivelLogro });
+    expect(dia('nivelI')).toBe('bajo');
+    expect(dia('nivelII')).toBe('medio');
+    expect(dia('nivelIII')).toBe('adecuado');
+    expect(dia('nivelIV')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 // Genera un reporte DIA FICTICIO (.xlsx) para probar la carga a mano o en una demo:
-//   npm run dia-ficticio [-- <nivel> <area> <año>]     p. ej. npm run dia-ficticio -- 3 lenguaje 2026
+//   npm run dia-ficticio [-- <nivel> <area> <año> [monitoreo]]   p. ej. npm run dia-ficticio -- 3 lenguaje 2026
+// Con "monitoreo" usa ese formato: ejes temáticos en Matemática y "NIVEL DE LOGRO".
 // Usa los mismos alumnos que crea `npm run semilla` (el generador es determinista),
 // así que hay que haber corrido la semilla con el mismo año. Nunca usa datos reales.
 import { Logger } from '@nestjs/common';
@@ -22,7 +23,9 @@ async function main() {
     return;
   }
 
-  const [nivelArg = '3', areaArg = 'lenguaje', anioArg] = process.argv.slice(2);
+  const [nivelArg = '3', areaArg = 'lenguaje', anioArg, momentoArg] =
+    process.argv.slice(2);
+  const monitoreo = momentoArg === 'monitoreo';
   const nivel = nivelArg as Nivel;
   const area = areaArg as 'lenguaje' | 'matematica';
   const anio = Number(anioArg ?? new Date().getFullYear());
@@ -41,8 +44,19 @@ async function main() {
   const aleatorio = crearAleatorio(500 + NIVELES.indexOf(nivel));
   const porcentaje = () =>
     (Math.round(aleatorio() * 10000) / 100).toFixed(2).replace('.', ',');
-  const columnas = area === 'lenguaje' ? 3 : 4;
-  const resultados = () => Array.from({ length: columnas }, porcentaje);
+  const columnas = area === 'lenguaje' ? 3 : monitoreo ? 5 : 4;
+  // En monitoreo, el nivel sale del promedio con tramos inventados (solo para que
+  // el archivo sea coherente; la Agencia pondera de otra forma).
+  const resultados = () => {
+    const valores = Array.from({ length: columnas }, porcentaje);
+    if (!monitoreo) return valores;
+    const promedio =
+      valores.reduce((suma, v) => suma + Number(v.replace(',', '.')), 0) /
+      columnas;
+    const nivelLogro =
+      promedio < 40 ? 'nivel I' : promedio < 70 ? 'nivel II' : 'nivel III';
+    return [...valores, nivelLogro];
+  };
 
   const alumnos = generarAlumnosFicticios(
     NIVELES.indexOf(nivel),
@@ -68,7 +82,9 @@ async function main() {
           )
         : comoDia;
     const valores =
-      i === 6 ? Array.from({ length: columnas }, () => null) : resultados();
+      i === 6
+        ? Array.from({ length: columnas + (monitoreo ? 1 : 0) }, () => null)
+        : resultados();
     return [i + 1, nombre, ...valores] as [
       number,
       string,
@@ -86,7 +102,11 @@ async function main() {
     curso: `${nivel} A`,
     fechaDescarga: fecha,
     area,
-    ejes: area === 'matematica' ? ['OA2', 'OA3', 'OA5', 'OA7'] : undefined,
+    ejes:
+      area === 'matematica' && !monitoreo
+        ? ['OA2', 'OA3', 'OA5', 'OA7']
+        : undefined,
+    monitoreo,
     filas,
   });
 
@@ -94,11 +114,16 @@ async function main() {
   const leido = await parsearDia(contenido);
 
   mkdirSync(CARPETA_SALIDA, { recursive: true });
-  const ruta = join(CARPETA_SALIDA, `dia-${nivel}basico-${area}-${anio}.xlsx`);
+  const sufijo = monitoreo ? '-monitoreo' : '';
+  const ruta = join(
+    CARPETA_SALIDA,
+    `dia-${nivel}basico-${area}-${anio}${sufijo}.xlsx`,
+  );
   writeFileSync(ruta, contenido);
   logger.log(
     `${ruta}\n  ${leido.filas.length} filas (${nivel}° básico, ${leido.area}, ${leido.anio}). ` +
-      `Esperado en la vista previa: ${alumnos.length - 1} encontrados, 1 sin resultado, 1 no encontrado.`,
+      `Esperado en la vista previa: ${alumnos.length - 1} encontrados, 1 sin resultado, 1 no encontrado.` +
+      (monitoreo ? ' Cargarlo con momento=monitoreo.' : ''),
   );
 }
 

@@ -5,6 +5,8 @@ import { Area } from '../../asignaturas/asignatura.schema';
 import { CursoDocument } from '../../cursos/curso.schema';
 import { CursosService } from '../../cursos/cursos.service';
 import { EvaluacionesService } from '../../evaluaciones/evaluaciones.service';
+import { normalizarResultado } from '../../evaluaciones/normalizacion';
+import type { TipoEvaluacionDocument } from '../../evaluaciones/schemas/tipo-evaluacion.schema';
 import { CargaDto } from '../dto/carga.dto';
 import { FIRMAS_ARCHIVO } from '../firmas-archivo';
 import { ArchivoSubido } from '../interfaces/archivo-subido.interface';
@@ -22,10 +24,11 @@ import { ProcesadorCargaBase } from './procesador-carga.base';
 interface DatosDia {
   porcentajesPorEje: Record<string, number> | null;
   porcentajeLogro: number | null;
+  nivelLogro: string | null;
 }
 
 interface MetaDia {
-  tipoId: Types.ObjectId;
+  tipo: TipoEvaluacionDocument;
   momento: string;
   area: Area;
 }
@@ -61,6 +64,18 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
     }
 
     const dia = await parsearDia(archivo.buffer);
+    // El nivel de logro dice el formato: el diagnóstico no lo trae y el monitoreo sí.
+    // ⏳ El cierre acepta los dos hasta tener una muestra.
+    if (momento === 'diagnostico' && dia.conNivelLogro) {
+      throw new BadRequestException(
+        'El archivo trae nivel de logro: es de monitoreo o cierre',
+      );
+    }
+    if (momento === 'monitoreo' && !dia.conNivelLogro) {
+      throw new BadRequestException(
+        'El archivo no trae nivel de logro: es de diagnóstico',
+      );
+    }
     const filas: FilaExtraida<DatosDia>[] = dia.filas.map((f) => ({
       fila: f.fila,
       numeroLista: f.numeroLista,
@@ -70,6 +85,7 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
       datos: {
         porcentajesPorEje: f.porcentajesPorEje,
         porcentajeLogro: f.porcentajeLogro,
+        nivelLogro: f.nivelLogro,
       },
     }));
 
@@ -82,7 +98,7 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
       ejes: dia.ejes,
       filas,
       meta: {
-        tipoId: tipo._id,
+        tipo,
         momento,
         area: dia.area,
       },
@@ -91,10 +107,7 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
 
   protected armarDatosVistaPrevia(datos: DatosDia): DatosFilaVistaPrevia {
     return {
-      resultados: datos.porcentajesPorEje && {
-        porcentajesPorEje: datos.porcentajesPorEje,
-        porcentajeLogro: datos.porcentajeLogro,
-      },
+      resultados: datos.porcentajesPorEje && resultadosDe(datos),
       porcentajesPorEje: datos.porcentajesPorEje,
       porcentajeLogro: datos.porcentajeLogro,
     };
@@ -110,18 +123,27 @@ export class DiaEstrategia extends ProcesadorCargaBase<DatosDia, MetaDia> {
     return this.evaluacionesService.guardarResultadosLote(
       filasAprobadas.map(({ filaOriginal, alumnoId }) => ({
         alumnoId: new Types.ObjectId(alumnoId),
-        tipoEvaluacionId: meta.tipoId,
+        tipoEvaluacionId: meta.tipo._id,
         cursoId: curso._id,
         anio,
         momento: meta.momento,
         area: meta.area,
-        resultados: {
-          porcentajesPorEje: filaOriginal.datos.porcentajesPorEje,
-          porcentajeLogro: filaOriginal.datos.porcentajeLogro,
-        },
-        nivelNormalizado: null,
+        resultados: resultadosDe(filaOriginal.datos),
+        nivelNormalizado: normalizarResultado(
+          meta.tipo,
+          curso.nivel,
+          resultadosDe(filaOriginal.datos),
+        ),
         cargaId,
       })),
     );
   }
+}
+
+/** Lo que se guarda; `nivelLogro` solo si el archivo lo trae (monitoreo). */
+function resultadosDe(datos: DatosDia): Record<string, unknown> {
+  const { porcentajesPorEje, porcentajeLogro, nivelLogro } = datos;
+  return nivelLogro
+    ? { porcentajesPorEje, porcentajeLogro, nivelLogro }
+    : { porcentajesPorEje, porcentajeLogro };
 }

@@ -155,6 +155,12 @@ export const NOMBRE_EJE: Record<string, string> = {
   localizar: 'Localizar',
   interpretarRelacionar: 'Interpretar y relacionar',
   reflexionar: 'Reflexionar',
+  // DIA de monitoreo de Matemática (en diagnóstico, las claves son los OA).
+  numerosOperaciones: 'Números y operaciones',
+  patronesAlgebra: 'Patrones y álgebra',
+  geometria: 'Geometría',
+  medicion: 'Medición',
+  datosProbabilidades: 'Datos y probabilidades',
 }
 export const NOMBRE_VELOCIDAD: Record<string, string> = {
   noLector: 'No lector',

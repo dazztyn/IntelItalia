@@ -14,6 +14,21 @@ const EJES_LECTURA: Record<string, string> = {
   REFLEXIONAR: 'reflexionar',
 };
 
+// Monitoreo de Matemática: ejes temáticos en vez de OA.
+const EJES_MATEMATICA: Record<string, string> = {
+  'NUMEROS Y OPERACIONES': 'numerosOperaciones',
+  'PATRONES Y ALGEBRA': 'patronesAlgebra',
+  GEOMETRIA: 'geometria',
+  MEDICION: 'medicion',
+  'DATOS Y PROBABILIDADES': 'datosProbabilidades',
+};
+
+const NIVELES_LOGRO: Record<string, string> = {
+  'NIVEL I': 'nivelI',
+  'NIVEL II': 'nivelII',
+  'NIVEL III': 'nivelIII',
+};
+
 export async function parsearDia(contenido: Buffer): Promise<ArchivoDia> {
   const libro = new Workbook();
   try {
@@ -35,14 +50,17 @@ export async function parsearDia(contenido: Buffer): Promise<ArchivoDia> {
   const anio = leerAnio(valorDeEtiqueta(hoja, 'FECHA DE DESCARGA'));
   const area = leerArea(textosDeFila(hoja, filaEncabezados - 1).join(' '));
 
-  // Columnas: n° de lista, nombre y una por eje (Lectura) u OA (Matemática).
+  // Columnas: n° de lista, nombre, una por eje (Lectura) u OA o eje temático
+  // (Matemática) y, en monitoreo, el nivel de logro.
   const columnas = new Map<number, string>();
   let colLista = 0;
   let colNombre = 0;
+  let colNivel = 0;
   hoja.getRow(filaEncabezados).eachCell((celda, col) => {
     const encabezado = normalizarTexto(celda.text);
     if (encabezado === 'NUMERO DE LISTA') colLista = col;
     else if (encabezado === 'NOMBRE DEL ESTUDIANTE') colNombre = col;
+    else if (encabezado === 'NIVEL DE LOGRO') colNivel = col;
     else if (encabezado) columnas.set(col, claveEje(area, encabezado));
   });
   if (columnas.size === 0) {
@@ -57,18 +75,31 @@ export async function parsearDia(contenido: Buffer): Promise<ArchivoDia> {
 
     const textoLista = colLista ? fila.getCell(colLista).text.trim() : '';
     const lista = textoLista ? Number(textoLista) : NaN;
+    const porcentajes = leerPorcentajes(fila, columnas);
+    const nivel = colNivel ? leerNivel(fila.getCell(colNivel).text) : null;
     filas.push({
       fila: n,
       numeroLista: Number.isInteger(lista) ? lista : null,
       nombre,
-      ...leerPorcentajes(fila, columnas),
+      ...(nivel === undefined
+        ? sinDatos('Nivel de logro desconocido')
+        : porcentajes),
+      nivelLogro: nivel ?? null,
     });
   }
   if (filas.length === 0) {
     throw new FormatoInvalidoError('El archivo no trae alumnos');
   }
 
-  return { nivel, letra, anio, area, ejes: [...columnas.values()], filas };
+  return {
+    nivel,
+    letra,
+    anio,
+    area,
+    ejes: [...columnas.values()],
+    conNivelLogro: colNivel > 0,
+    filas,
+  };
 }
 
 function leerPorcentajes(
@@ -105,12 +136,20 @@ function leerPorcentajes(
   };
 }
 
+/** `null` si viene vacío; `undefined` si el texto no es un nivel conocido. */
+function leerNivel(texto: string): string | null | undefined {
+  const normalizado = normalizarTexto(texto);
+  return normalizado ? NIVELES_LOGRO[normalizado] : null;
+}
+
 function sinDatos(error?: string) {
   return { porcentajesPorEje: null, porcentajeLogro: null, error };
 }
 
 function claveEje(area: ArchivoDia['area'], encabezado: string): string {
-  if (area === 'matematica') return encabezado.replace(/\s+/g, ''); // "OA 2" → "OA2"
+  if (area === 'matematica') {
+    return EJES_MATEMATICA[encabezado] ?? encabezado.replace(/\s+/g, ''); // "OA 2" → "OA2"
+  }
   const clave = EJES_LECTURA[encabezado];
   if (!clave) {
     throw new FormatoInvalidoError(`Eje de Lectura desconocido: ${encabezado}`);
@@ -133,6 +172,7 @@ function leerArea(titulo: string): ArchivoDia['area'] {
   const texto = normalizarTexto(titulo);
   if (texto.includes('EJES DE HABILIDAD')) return 'lenguaje';
   if (texto.includes('PORCENTAJE DE RESPUESTAS')) return 'matematica';
+  if (texto.includes('EJES TEMATICOS')) return 'matematica'; // monitoreo
   throw new FormatoInvalidoError(
     'No se reconoce el área (Lectura o Matemática)',
   );

@@ -13,7 +13,15 @@ export async function crearDiaFicticio(
     opciones.ejes ??
     (area === 'lenguaje'
       ? ['Localizar', 'Interpretar y relacionar', 'Reflexionar']
-      : ['OA2', 'OA3', 'OA5']);
+      : opciones.monitoreo
+        ? [
+            'Números y operaciones',
+            'Patrones y álgebra',
+            'Geometría',
+            'Medición',
+            'Datos y probabilidades',
+          ]
+        : ['OA2', 'OA3', 'OA5']);
 
   const libro = new Workbook();
   const hoja = libro.addWorksheet('Reporte');
@@ -27,7 +35,9 @@ export async function crearDiaFicticio(
   const titulo =
     area === 'lenguaje'
       ? 'EJES DE HABILIDAD'
-      : 'Porcentaje de respuestas de cada estudiante según aprendizajes previos';
+      : opciones.monitoreo
+        ? 'EJES TEMÁTICOS'
+        : 'Porcentaje de respuestas de cada estudiante según aprendizajes previos';
   hoja.getRow(12).getCell(3).value = titulo;
   hoja.mergeCells(12, 3, 12, 2 + ejes.length);
 
@@ -35,6 +45,7 @@ export async function crearDiaFicticio(
     'Número de Lista',
     'Nombre del Estudiante',
     ...ejes,
+    ...(opciones.monitoreo ? ['NIVEL DE LOGRO'] : []),
   ];
   opciones.filas.forEach((fila, i) => {
     hoja.getRow(14 + i).values = fila;
