@@ -99,6 +99,8 @@ export interface FichaAlumno extends AlumnoListado {
   semaforo?: Semaforo | null
   /** Solo con alertas.ver. */
   alertas?: AlertaFicha[]
+    /** Del año de la matrícula activa. Las psicosociales solo llegan con observaciones.verPsicosocial. */
+  observaciones: Observacion[]
 }
 
 export type CategoriaAsistencia = 'esperado' | 'reiterada' | 'grave' | 'critica'
@@ -125,4 +127,19 @@ export interface ResumenCurso {
   alumnos: FilaResumenCurso[]
   /** Solo con alertas.ver. */
   conteo?: ConteoSemaforo
+}
+export type TipoObservacion = 'general' | 'psicosocial'
+
+export interface Observacion {
+  id: string
+  alumnoId: string
+  cursoId: string
+  anio: number
+  tipo: TipoObservacion
+  detalle: string
+  autorId: string
+  /** ⏳ Pedido al backend: hoy no viene. */
+  creadoEn?: string
+  /** ⏳ Pedido al backend: hoy no viene. */
+  autor?: { id: string; nombre: string }
 }

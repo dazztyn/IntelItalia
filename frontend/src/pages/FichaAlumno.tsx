@@ -6,6 +6,7 @@ import { InformacionPerfil } from '../components/perfiles/InformacionPerfil'
 import { ResumenPerfil } from '../components/perfiles/ResumenPerfil'
 import { SeguimientoPie } from '../components/perfiles/SeguimientoPie'
 import { useFicha } from '../hooks/consultas'
+import { ObservacionesPerfil } from '../components/perfiles/ObservacionesPerfil'
 
 function mensajeDeError(error: unknown): string {
   if (error instanceof ErrorApi && error.estado === 403) return 'Este alumno no está en tus cursos.'
@@ -61,7 +62,7 @@ export function FichaAlumno() {
       </section>
 
       <InformacionPerfil ficha={alumno} />
-
+      <ObservacionesPerfil ficha={alumno} anio={matricula?.anio} />
       {alumno.pie !== undefined && <SeguimientoPie pie={alumno.pie} />}
     </div>
   )
