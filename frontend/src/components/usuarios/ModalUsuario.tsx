@@ -21,7 +21,7 @@ interface Props {
 
 export function ModalUsuario({ abierto, ...props }: Props) {
   if (!abierto) return null
-  return createPortal(<Formulario key={props.usuario?._id ?? 'nuevo'} {...props} />, document.body)
+    return createPortal(<Formulario key={props.usuario?.id ?? 'nuevo'} {...props} />, document.body)
 }
 
 function Formulario({ usuario, esPropio, roles, cursos, alCerrar }: Omit<Props, 'abierto'>) {
@@ -42,19 +42,30 @@ function Formulario({ usuario, esPropio, roles, cursos, alCerrar }: Omit<Props, 
     setCursoIds((actuales) => (actuales.includes(id) ? actuales.filter((c) => c !== id) : [...actuales, id]))
   }
 
-  async function enviar(evento: SubmitEvent<HTMLFormElement>) {
+    async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
     setError(null)
     setEnviando(true)
 
-    const datos: DatosUsuario = { nombre: nombre.trim(), rol, cursoIds: porCursos ? cursoIds : [], activo }
+    
+    const cursosElegidos = porCursos ? cursoIds : []
     try {
       if (usuario) {
+        const cambios: Partial<DatosUsuario> = { nombre: nombre.trim(), cursoIds: cursosElegidos }
         // El backend rechaza que uno se cambie el rol o se desactive, aunque sea al mismo valor.
-        const { rol: _rol, activo: _activo, ...sinLoPropio } = datos
-        await actualizarUsuario(usuario._id, esPropio ? sinLoPropio : datos)
+        if (!esPropio) {
+          cambios.rol = rol
+          cambios.activo = activo
+        }
+        await actualizarUsuario(usuario.id, cambios)
       } else {
-        await crearUsuario({ ...datos, correo: correo.trim().toLowerCase() })
+        await crearUsuario({
+          correo: correo.trim().toLowerCase(),
+          nombre: nombre.trim(),
+          rol,
+          cursoIds: cursosElegidos,
+          activo,
+        })
       }
       await clienteConsultas.invalidateQueries({ queryKey: ['usuarios'] })
       alCerrar()

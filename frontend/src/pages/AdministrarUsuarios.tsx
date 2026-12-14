@@ -58,9 +58,9 @@ export function AdministrarUsuarios() {
           </thead>
           <tbody className="divide-y divide-tinta/10 dark:divide-white/10">
             {filtrados.map((u) => {
-              const esPropio = u._id === actual?.id
+              const esPropio = u.id === actual?.id
               return (
-                <tr key={u._id} className={u.activo ? '' : 'text-secundario'}>
+                <tr key={u.id} className={u.activo ? '' : 'text-secundario'}>
                   <td className="px-4 py-3 font-medium">
                     {u.nombre}
                     {esPropio && (
@@ -142,7 +142,7 @@ export function AdministrarUsuarios() {
       <ModalUsuario
         abierto={modal !== null}
         usuario={modal?.usuario ?? null}
-        esPropio={modal?.usuario?._id === actual?.id}
+        esPropio={modal?.usuario?.id === actual?.id}
         roles={roles.data ?? []}
         cursos={cursos.data ?? []}
         alCerrar={() => setModal(null)}
