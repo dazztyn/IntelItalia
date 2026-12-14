@@ -16,8 +16,7 @@ const OPCIONES: OpcionMenu[] = [
   { texto: 'Vista general', ruta: '/' },
   { texto: 'Cursos y alumnos', ruta: '/cursos', permisos: ['alumnos.gestionar'] },
   { texto: 'Carga de evaluaciones y asistencia', ruta: '/cargas', permisos: ['cargas.evaluaciones'] },
-  { texto: 'Vista de alertas', ruta: null, permisos: ['alertas.ver'] },
-  { texto: 'Administrar usuarios', ruta: null, permisos: ['usuarios.gestionar'] },
+  { texto: 'Administrar usuarios', ruta: '/admin/usuarios', permisos: ['usuarios.gestionar'] },
 ]
 
 interface Props {

@@ -110,12 +110,12 @@ export function ResumenCurso({ filas, conteo }: Props) {
       <Indicador
         titulo="Promedio Lenguaje"
         valor={lenguaje === null ? '—' : formatoNota(lenguaje)}
-        detalle={lenguaje === null ? 'Sin notas' : undefined}
+        detalle={lenguaje === null ? 'Por definir' : undefined}
       />
       <Indicador
         titulo="Promedio Matemática"
         valor={matematica === null ? '—' : formatoNota(matematica)}
-        detalle={matematica === null ? 'Sin notas' : undefined}
+        detalle={matematica === null ? 'Por definir' : undefined}
       />
     </section>
   )

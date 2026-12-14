@@ -163,8 +163,8 @@ export function DashboardDesempeno() {
               )
             }
           />
-          <Indicador titulo="Promedio Lenguaje" valor="—" detalle="Pendiente de Mi Aula" />
-          <Indicador titulo="Promedio Matemática" valor="—" detalle="Pendiente de Mi Aula" />
+          <Indicador titulo="Promedio Lenguaje" valor="—" detalle="Por definir" />
+          <Indicador titulo="Promedio Matemática" valor="—" detalle="Por definir" />
         </section>
 
         <section aria-labelledby="titulo-cursos">

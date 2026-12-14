@@ -45,7 +45,7 @@ export function InformacionPerfil({ ficha }: { ficha: FichaAlumno }) {
         </Tarjeta>
 
         <Tarjeta titulo="Notas">
-          <p className="text-sm text-secundario">Las notas llegarán con la carga de Mi Aula, que espera su formato.</p>
+          <p className="text-sm text-secundario">Por definir: la fuente de las notas todavía no está decidida.</p>
         </Tarjeta>
 
         <Tarjeta titulo="Asistencia">

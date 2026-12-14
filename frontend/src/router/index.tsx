@@ -6,6 +6,7 @@ import { CursosAlumnos } from '../pages/CursosAlumnos'
 import { FichaAlumno } from '../pages/FichaAlumno'
 import { Login } from '../pages/Login'
 import { VistaGeneral } from '../pages/VistaGeneral'
+import { AdministrarUsuarios } from '../pages/AdministrarUsuarios'
 
 export const router = createBrowserRouter([
   { path: '/ingresar', element: <Login /> },
@@ -24,6 +25,10 @@ export const router = createBrowserRouter([
           {
             element: <RutaProtegida permiso="alumnos.gestionar" />,
             children: [{ path: '/cursos', element: <CursosAlumnos /> }],
+          },
+          {
+            element: <RutaProtegida permiso="usuarios.gestionar" />,
+            children: [{ path: '/admin/usuarios', element: <AdministrarUsuarios /> }],
           },
         ],
       },

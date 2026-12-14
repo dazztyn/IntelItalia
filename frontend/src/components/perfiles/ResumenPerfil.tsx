@@ -80,8 +80,8 @@ const COLUMNAS: Columna[] = [
       return `${formatoPorcentaje(semestre.porcentaje)} · ${semestre.periodo.endsWith('S1') ? '1.er' : '2.°'} semestre`
     },
   },
-  { titulo: 'Prom. Lenguaje', esDeAlerta: (a) => a.tipo === 'promedio' && a.area === 'lenguaje', dato: () => 'Sin notas' },
-  { titulo: 'Prom. Matemática', esDeAlerta: (a) => a.tipo === 'promedio' && a.area === 'matematica', dato: () => 'Sin notas' },
+  { titulo: 'Prom. Lenguaje', esDeAlerta: (a) => a.tipo === 'promedio' && a.area === 'lenguaje', dato: () => 'Por definir' },
+  { titulo: 'Prom. Matemática', esDeAlerta: (a) => a.tipo === 'promedio' && a.area === 'matematica', dato: () => 'Por definir' },
   { titulo: 'DIA Lenguaje', esDeAlerta: (a) => a.tipo === 'dia' && a.area === 'lenguaje', dato: (_f, e) => datoDia(e, 'lenguaje') },
   { titulo: 'DIA Matemática', esDeAlerta: (a) => a.tipo === 'dia' && a.area === 'matematica', dato: (_f, e) => datoDia(e, 'matematica') },
   { titulo: 'Letrapps', esDeAlerta: (a) => a.tipo === 'letrapps', dato: (_f, e) => datoLetrapps(e) },

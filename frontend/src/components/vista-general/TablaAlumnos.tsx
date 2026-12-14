@@ -43,7 +43,7 @@ function CeldaAsistencia({ alumno }: { alumno: FilaResumenCurso }) {
 /** Promedio de un área, pintado con el color que calculó el backend. */
 function CeldaPromedio({ area }: { area: PromedioArea | undefined }) {
   if (!area || area.promedio === null) {
-    return <td className={`px-4 py-3 text-right ${SIN_DATOS.celda}`}>Sin notas</td>
+    return <td className={`px-4 py-3 text-right ${SIN_DATOS.celda}`}>Por definir</td>
   }
   const apariencia = aparienciaSemaforo(area.semaforo)
   return (
