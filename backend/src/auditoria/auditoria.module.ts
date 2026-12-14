@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AuditoriaController } from './auditoria.controller';
 import { AuditoriaListener } from './auditoria.listener';
+import { AuditoriaService } from './auditoria.service';
 import { AuditoriaRepository } from './repositorios/auditoria.repository';
 import { MongooseAuditoriaRepository } from './repositorios/mongoose-auditoria.repository';
 import {
@@ -14,13 +16,15 @@ import {
       { name: RegistroAuditoria.name, schema: RegistroAuditoriaSchema },
     ]),
   ],
+  controllers: [AuditoriaController],
   providers: [
+    AuditoriaService,
     AuditoriaListener,
     {
       provide: AuditoriaRepository,
       useClass: MongooseAuditoriaRepository,
     },
   ],
-  exports: [AuditoriaRepository],
+  exports: [AuditoriaRepository, AuditoriaService],
 })
 export class AuditoriaModule {}

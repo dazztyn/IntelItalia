@@ -64,9 +64,9 @@ describe('Usuarios y roles (e2e)', () => {
     });
 
     it('crea los roles que faltan y no los duplica', async () => {
-      expect(await usuarios.asegurarRolesIniciales()).toBe(2);
+      expect(await usuarios.asegurarRolesIniciales()).toBe(9);
       expect(await usuarios.asegurarRolesIniciales()).toBe(0);
-      expect(await roles.countDocuments()).toBe(2);
+      expect(await roles.countDocuments()).toBe(9);
     });
 
     it('no pisa los permisos que se editaron después', async () => {
