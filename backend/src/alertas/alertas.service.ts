@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { resumenAlumno } from '../alumnos/resumen-alumno';
 import { AsistenciasService } from '../asistencias/asistencias.service';
 import type { CursoDocument } from '../cursos/curso.schema';
+import { EvaluacionesService } from '../evaluaciones/evaluaciones.service';
 import { CONSULTA_ALUMNOS_CURSO } from './alertas.tokens';
 import { asistenciaPorSemestre } from './asistencia-semestral';
 import type {
@@ -13,7 +14,11 @@ import type { ConsultaAlumnosCurso } from './interfaces/consulta-alumnos-curso.i
 import { AlertasRepository } from './repositorios/alertas.repository';
 import { EstadosAlumnoRepository } from './repositorios/estados-alumno.repository';
 import { ReglasAlertaRepository } from './repositorios/reglas-alerta.repository';
-import { contarSemaforos, promedioAsistencia } from './resumen-estados';
+import {
+  contarSemaforos,
+  promedioAsistencia,
+  ultimoDiaPorArea,
+} from './resumen-estados';
 import type { AlertaDocument } from './schemas/alerta.schema';
 import type { EstadoAlumnoDocument } from './schemas/estado-alumno.schema';
 
@@ -27,15 +32,25 @@ export class AlertasService {
     private readonly asistenciasService: AsistenciasService,
     @Inject(CONSULTA_ALUMNOS_CURSO)
     private readonly alumnos: ConsultaAlumnosCurso,
+    private readonly evaluacionesService: EvaluacionesService,
   ) {}
 
-  /** Alumnos activos del curso con su asistencia y, opcionalmente, semáforo y conteo. */
+  /** Alumnos activos del curso con su asistencia, su DIA y, opcionalmente, semáforo y conteo. */
   async resumenCurso(curso: CursoDocument, incluirAlertas: boolean) {
     const [alumnos, estados] = await Promise.all([
       this.alumnos.listarPorCurso(curso._id, curso.anio),
       this.estadosRepo.listarPorCurso(curso._id, curso.anio),
     ]);
+    const evaluaciones = await this.evaluacionesService.listarParaAlertas(
+      alumnos.map((a) => a._id),
+      curso.anio,
+    );
     const estadoDe = new Map(estados.map((e) => [String(e.alumnoId), e]));
+    const evaluacionesDe = new Map<string, typeof evaluaciones>();
+    for (const r of evaluaciones) {
+      const clave = String(r.alumnoId);
+      evaluacionesDe.set(clave, [...(evaluacionesDe.get(clave) ?? []), r]);
+    }
     const conteo = contarSemaforos(
       alumnos.map((a) => estadoDe.get(String(a._id))?.semaforo ?? null),
     );
@@ -48,6 +63,7 @@ export class AlertasService {
         porcentajeAsistencia: estado?.porcentajeAsistencia ?? null,
         categoriaAsistencia: estado?.categoriaAsistencia ?? null,
         periodoAsistencia: estado?.periodoAsistencia ?? null,
+        dia: ultimoDiaPorArea(evaluacionesDe.get(String(alumno._id)) ?? []),
         ...(incluirAlertas && {
           semaforo,
           alertasActivas: estado?.alertasActivas.length ?? 0,

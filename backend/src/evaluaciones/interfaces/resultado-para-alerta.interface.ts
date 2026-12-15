@@ -12,6 +12,8 @@ export interface ResultadoParaAlerta {
   momento: string;
   area: Area;
   nivelNormalizado: NivelNormalizado;
+  /** Nivel de logro del DIA tal como viene (`nivelI`…); `null` en otros instrumentos. */
+  nivelLogro: string | null;
 }
 
 /** Un resultado del año, para volver a clasificarlo. */

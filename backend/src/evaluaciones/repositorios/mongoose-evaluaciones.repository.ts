@@ -112,7 +112,7 @@ export class MongooseEvaluacionesRepository extends EvaluacionesRepository {
     const resultados = await this.resultadoModel
       .find(
         { alumnoId: { $in: alumnoIds }, anio, nivelNormalizado: { $ne: null } },
-        'alumnoId tipoEvaluacionId momento area nivelNormalizado',
+        'alumnoId tipoEvaluacionId momento area nivelNormalizado resultados.nivelLogro',
       )
       .populate<PobladoTipoEvaluacion>('tipoEvaluacionId', 'codigo momentos')
       .lean()
@@ -125,6 +125,7 @@ export class MongooseEvaluacionesRepository extends EvaluacionesRepository {
         momento,
         area,
         nivelNormalizado,
+        resultados,
       }) =>
         tipo && nivelNormalizado
           ? [
@@ -135,6 +136,10 @@ export class MongooseEvaluacionesRepository extends EvaluacionesRepository {
                 momento,
                 area,
                 nivelNormalizado,
+                nivelLogro:
+                  typeof resultados?.nivelLogro === 'string'
+                    ? resultados.nivelLogro
+                    : null,
               },
             ]
           : [],

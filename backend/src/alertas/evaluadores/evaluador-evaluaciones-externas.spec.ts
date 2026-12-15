@@ -19,6 +19,7 @@ const letrapps = (...niveles: NivelNormalizado[]): ResultadoParaAlerta[] =>
     momento: MOMENTOS[i],
     area: 'lenguaje',
     nivelNormalizado,
+    nivelLogro: null,
   }));
 
 const evaluar = (evaluaciones: ResultadoParaAlerta[], r = regla) =>
@@ -96,6 +97,7 @@ describe('EvaluadorEvaluacionesExternas', () => {
       momento: 'diagnostico',
       area: 'matematica',
       nivelNormalizado: 'bajo',
+      nivelLogro: 'nivelI',
     };
     const alertas = evaluar([...letrapps('bajo'), dia])?.alertas ?? [];
     expect(alertas.map((a) => [a.tipo, a.area])).toEqual([

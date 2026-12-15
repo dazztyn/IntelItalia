@@ -1254,7 +1254,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 | Ruta | Vista | Contenido | Estado |
 |------|-------|-----------|--------|
 | `/ingresar` | Inicio de sesión | Botón de Google; mensaje claro si el correo no está autorizado | ✅ |
-| `/` | **Vista general**, con dos pestañas en la barra superior | **Listado de alumnos** (por defecto): selector de curso (`?curso=<id>`) y tabla de alumnos del curso, cada uno con enlace a su ficha. Es la vista de curso: no tiene ruta propia | ✅ Tabla con semáforo y % de asistencia (`GET /api/cursos/:id/resumen`) y resumen del curso. ⏳ Promedios ("por definir") y último resultado externo |
+| `/` | **Vista general**, con dos pestañas en la barra superior | **Listado de alumnos** (por defecto): selector de curso (`?curso=<id>`) y tabla de alumnos del curso, cada uno con enlace a su ficha. Es la vista de curso: no tiene ruta propia | ✅ Tabla con semáforo, % de asistencia y nivel del DIA por área (`GET /api/cursos/:id/resumen`, sección 9.2) y resumen del curso. ⏳ Promedios ("por definir") |
 | | | **Dashboard de desempeño** (`?vista=dashboard`): resumen de la escuela (alumnos por semáforo, por categoría de asistencia y por área con alertas) | ✅ Asistencia y semáforo con datos reales (`GET /api/dashboard`, sección 9.3). Las notas aparecen "por definir" |
 | `/alumnos/:id` | **Ficha del alumno** | Resumen y semáforo; asistencia en el tiempo; notas por asignatura (Lenguaje y Matemática destacadas); línea de tiempo de evaluaciones externas; alertas activas e historial; observaciones (según permisos) | ✅ Datos, matrícula, asistencia por semestre, semáforo, alertas y evaluaciones (DIA y Letrapps). ⏳ Notas ("por definir") y observaciones (la API ya las entrega y las crea) |
 | `/cargas` | Cargas | Una pestaña por fuente y una tarjeta por curso: subir archivo, vista previa, resolver filas dudosas, guardar e informe de errores por fila. Las tarjetas muestran lo ya cargado (`GET /api/cargas`). Exige `cargas.evaluaciones` | ✅ DIA, Letrapps y asistencia de Mi Aula. ⏳ SEPA y notas aparecen como "Pronto" |
@@ -1327,6 +1327,10 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
     "id": "…", "rut": "12345678-5", "ipe": null,
     "nombres": "Ana María", "apellidoPaterno": "Pérez", "apellidoMaterno": "Soto",
     "porcentajeAsistencia": 45, "categoriaAsistencia": "critica", "periodoAsistencia": "2026-S2",
+    "dia": {
+      "lenguaje": { "momento": "monitoreo", "nivelLogro": "nivelII", "nivelNormalizado": "medio" },
+      "matematica": null
+    },
     "semaforo": "rojo", "alertasActivas": 1
   }],
   "conteo": { "verde": 0, "amarillo": 0, "naranjo": 0, "rojo": 1, "sinDatos": 0 }
@@ -1335,6 +1339,7 @@ Como el hosting todavía no está definido, el cumplimiento se apoya sobre todo 
 
 - **Permiso:** `alumnos.ver`. `semaforo`, `alertasActivas` y `conteo` solo vienen con `alertas.ver`.
 - **Alumnos:** los de matrícula activa en el curso, ordenados por apellido, con los campos del listado. Sin datos, los tres campos de asistencia y `semaforo` van en `null`, y `alertasActivas` en 0.
+- **`dia`:** el **último resultado del DIA del año con nivel de logro**, por área, en el orden de los momentos (hoy, el monitoreo; si hay cierre, el cierre). Un área en `null` significa que no hay DIA con nivel: el diagnóstico no trae nivel, así que un alumno con solo diagnóstico queda en `null`. Viene siempre, con `alumnos.ver` (no depende de `alertas.ver`). Lo arma `ultimoDiaPorArea` (`alertas/resumen-estados.ts`) con una consulta por curso (`EvaluacionesService.listarParaAlertas`). El frontend lo muestra en las columnas "DIA Lenguaje" y "DIA Matemática": "Nivel I/II/III" con el color de `nivelNormalizado`.
 - **Errores:** 400 si el id no es válido; 403 fuera del alcance (se revisa antes de buscar el curso); 404 si no existe.
 - Sin auditoría, igual que el listado.
 

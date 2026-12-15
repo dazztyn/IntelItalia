@@ -788,10 +788,12 @@ describe('Carga del DIA (e2e)', () => {
   describe('DIA de monitoreo', () => {
     let monitoreo: Buffer;
     let alumnoNivelI: string;
+    let terceroId: string;
 
     beforeAll(async () => {
       const tercero = await app.get(CursosService).resolverCurso(ANIO, '3');
       if (tercero.estado !== 'encontrado') throw new Error('sin 3°');
+      terceroId = String(tercero.curso._id);
       const [a, b] = await app
         .get(AlumnosService)
         .listarPorCurso(tercero.curso._id, ANIO);
@@ -860,6 +862,25 @@ describe('Carga del DIA (e2e)', () => {
           severidad: 'alta',
         }),
       );
+    });
+
+    it('el resumen del curso trae el último DIA con nivel de cada área', async () => {
+      const resumen = cuerpo(
+        await request(app.getHttpServer())
+          .get(`/api/cursos/${terceroId}/resumen`)
+          .set('x-usuario-prueba', directoraId)
+          .expect(200),
+      ) as { alumnos: { id: string; dia: unknown }[] };
+
+      // Lectura solo tiene diagnóstico (sin nivel): queda en null.
+      expect(resumen.alumnos.find((a) => a.id === alumnoNivelI)?.dia).toEqual({
+        lenguaje: null,
+        matematica: {
+          momento: 'monitoreo',
+          nivelLogro: 'nivelI',
+          nivelNormalizado: 'bajo',
+        },
+      });
     });
   });
 });
