@@ -1,13 +1,23 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { FilaResumenCurso, PromedioArea } from '../../api/types'
+import type { FilaResumenCurso, NivelDia, Semaforo } from '../../api/types'
+import { MOMENTOS_DIA } from '../../datos/tiposCarga'
 import { useCursos, useResumenCurso } from '../../hooks/consultas'
 import { useSesion } from '../../hooks/useSession'
-import { formatoNota, formatoPorcentaje, formatoRut } from '../../utils/format'
+import { formatoPorcentaje, formatoRut } from '../../utils/format'
 import { aparienciaSemaforo, CATEGORIAS_ASISTENCIA, riesgo, SEMAFOROS, SIN_DATOS } from '../../utils/semaforo'
 import { ResumenCurso } from './ResumenCurso'
 
 type Orden = 'lista' | 'riesgo'
+
+const NOMBRE_NIVEL_LOGRO: Record<string, string> = { nivelI: 'Nivel I', nivelII: 'Nivel II', nivelIII: 'Nivel III' }
+
+/** Solo presentación: el amarillo no significa que haya alerta (eso lo decide la regla evaluacionesExternas). */
+const SEMAFORO_DE_NIVEL: Record<NivelDia['nivelNormalizado'], Semaforo> = {
+  bajo: 'naranjo',
+  medio: 'amarillo',
+  adecuado: 'verde',
+}
 
 function Aviso({ children }: { children: ReactNode }) {
   return <p className="px-4 py-10 text-center text-sm text-secundario">{children}</p>
@@ -40,16 +50,19 @@ function CeldaAsistencia({ alumno }: { alumno: FilaResumenCurso }) {
   )
 }
 
-/** Promedio de un área, pintado con el color que calculó el backend. */
-function CeldaPromedio({ area }: { area: PromedioArea | undefined }) {
-  if (!area || area.promedio === null) {
-    return <td className={`px-4 py-3 text-right ${SIN_DATOS.celda}`}>Por definir</td>
-  }
-  const apariencia = aparienciaSemaforo(area.semaforo)
+/** Último nivel de logro del DIA en un área: "Nivel II", pintado según el nivel normalizado. */
+function CeldaDia({ dia }: { dia: NivelDia | null }) {
+  if (!dia) return <td className={`px-4 py-3 ${SIN_DATOS.celda}`}>Sin datos</td>
+
+  const apariencia = SEMAFOROS[SEMAFORO_DE_NIVEL[dia.nivelNormalizado]]
+  const texto = (dia.nivelLogro && NOMBRE_NIVEL_LOGRO[dia.nivelLogro]) || `Nivel ${dia.nivelNormalizado}`
+  const momento = MOMENTOS_DIA.find((m) => m.valor === dia.momento)?.etiqueta ?? dia.momento
+  const explicacion = `${momento}, nivel ${dia.nivelNormalizado}`
+
   return (
-    <td className={`px-4 py-3 text-right font-semibold tabular-nums ${apariencia.celda}`} title={apariencia.etiqueta}>
-      {formatoNota(area.promedio)}
-      {area.semaforo && <span className="sr-only">, {apariencia.etiqueta}</span>}
+    <td className={`whitespace-nowrap px-4 py-3 font-medium ${apariencia.celda}`} title={explicacion}>
+      {texto}
+      <span className="sr-only">, {explicacion}</span>
     </td>
   )
 }
@@ -109,8 +122,8 @@ export function TablaAlumnos() {
             <th scope="col" className="px-4 py-3 font-semibold">Alumno</th>
             <th scope="col" className="px-4 py-3 font-semibold">RUT / IPE</th>
             <th scope="col" className="px-4 py-3 font-semibold">Asistencia</th>
-            <th scope="col" className="px-4 py-3 text-right font-semibold">Lenguaje</th>
-            <th scope="col" className="px-4 py-3 text-right font-semibold">Matemática</th>
+            <th scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">DIA Lenguaje</th>
+            <th scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">DIA Matemática</th>
             <th scope="col" className="px-4 py-3">
               <span className="sr-only">Perfil</span>
             </th>
@@ -139,8 +152,8 @@ export function TablaAlumnos() {
                 <td className="px-4 py-3 font-medium">{nombre}</td>
                 <td className="whitespace-nowrap px-4 py-3 tabular-nums text-secundario">{identificacion(alumno)}</td>
                 <CeldaAsistencia alumno={alumno} />
-                <CeldaPromedio area={alumno.promedios?.lenguaje} />
-                <CeldaPromedio area={alumno.promedios?.matematica} />
+                <CeldaDia dia={alumno.dia.lenguaje} />
+                <CeldaDia dia={alumno.dia.matematica} />
                 <td className="px-4 py-2 text-right">
                   <Link
                     to={`/alumnos/${alumno.id}`}

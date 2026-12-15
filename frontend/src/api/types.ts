@@ -59,7 +59,12 @@ export interface ResultadoEvaluacionFicha {
   resultados: Record<string, unknown>
   nivelNormalizado: 'bajo' | 'medio' | 'adecuado' | null
 }
-
+export interface NivelDia {
+  momento: string
+  /** "nivelI" | "nivelII" | "nivelIII"; puede venir null fuera del monitoreo. */
+  nivelLogro: string | null
+  nivelNormalizado: 'bajo' | 'medio' | 'adecuado'
+}
 export type Severidad = 'informativa' | 'media' | 'alta' | 'critica'
 
 export interface AsistenciaSemestre {
@@ -114,6 +119,7 @@ export interface FilaResumenCurso extends AlumnoListado {
   semaforo?: Semaforo | null
   alertasActivas?: number
   promedios?: { lenguaje: PromedioArea; matematica: PromedioArea }
+  dia: { lenguaje: NivelDia | null; matematica: NivelDia | null }
 }
 /** Promedio de un área con el color que calcula el backend según reglasAlerta. */
 export interface PromedioArea {
@@ -138,8 +144,6 @@ export interface Observacion {
   tipo: TipoObservacion
   detalle: string
   autorId: string
-  /** ⏳ Pedido al backend: hoy no viene. */
   creadoEn?: string
-  /** ⏳ Pedido al backend: hoy no viene. */
   autor?: { id: string; nombre: string }
 }
